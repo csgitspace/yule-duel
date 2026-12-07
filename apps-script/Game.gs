@@ -33,6 +33,8 @@ function gameConfig() {
   let lock = c['lock time'] instanceof Date ? Utilities.formatDate(c['lock time'], sheetTz, 'HH:mm') : String(c['lock time'] || '10:00');
   if (lock.length === 4) lock = '0' + lock;
   const start = c['start date'] instanceof Date ? Utilities.formatDate(c['start date'], sheetTz, 'yyyy-MM-dd') : String(c['start date'] || '2026-12-14');
+  let remind = c['reminder time'] instanceof Date ? Utilities.formatDate(c['reminder time'], sheetTz, 'HH:mm') : String(c['reminder time'] || '07:00');
+  if (remind.length === 4) remind = '0' + remind;
   return {
     day: Number(c['current day']) || 0,
     days: Number(c['days']) || 5,
@@ -40,7 +42,24 @@ function gameConfig() {
     perSuit: Number(c['hand per suit']) || 5,
     start: start,
     lock: lock,
+    remind: remind,
+    reminders: String(c['reminders'] || 'on').toLowerCase() !== 'off',
   };
+}
+
+// Reminder emails go out at `reminder time` on each day's lock date.
+function remindAt(g, day) {
+  const date = Utilities.formatDate(lockAt(g, day), TZ, 'yyyy-MM-dd');
+  return new Date(date + 'T' + g.remind + ':00-05:00');
+}
+
+function dayDate(g, day) {
+  return Utilities.formatDate(lockAt(g, day), TZ, 'EEEE, MMMM d');
+}
+
+function gameUrl() {
+  const c = config();
+  return c['game url'] || String(c['builder url'] || '').replace(/\/?$/, '/') + 'play.html';
 }
 
 // Day 1 locks on the start date; each later day locks 24 hours after the one before.
@@ -64,6 +83,7 @@ function loadPlayers() {
     submitted: !!r[COL.submitted],
     seen: Number(r[COL.seen]) || 0,
     removed: String(r[COL.status] || '').toLowerCase() === 'removed',
+    reminded: Number(r[COL.reminded]) || 0,
   })).filter(p => p.email);
 }
 
@@ -111,7 +131,7 @@ function newMatches(day, pairs) {
 function ensureGameColumns() {
   SpreadsheetApp.getActive().setSpreadsheetTimeZone(TZ);
   const sh = tab('Players');
-  sh.getRange(1, COL.seen + 1, 1, 2).setValues([['seen day', 'status']]);
+  sh.getRange(1, COL.seen + 1, 1, 3).setValues([['seen day', 'status', 'reminded day']]);
   const cfg = tab('Config');
   const have = cfg.getDataRange().getValues().map(r => r[0]);
   CONFIG_DEFAULTS.filter(([k]) => have.indexOf(k) < 0).forEach(r => cfg.appendRow(r));
@@ -152,16 +172,27 @@ function installTicker() {
   ScriptApp.newTrigger('tick').timeBased().everyMinutes(5).create();
 }
 
-// Runs every 5 minutes. Resolves the current day once its lock time has passed.
+// Runs every 5 minutes. Plays the current day once its lock time has passed; before that,
+// sends the day's reminder emails once their time comes.
 function tick() {
   const g = gameConfig();
-  if (phaseOf(g) !== 'lineup' || new Date() < lockAt(g, g.day)) return;
+  if (phaseOf(g) !== 'lineup') return;
+  const now = new Date();
   const lock = LockService.getScriptLock();
-  if (!lock.tryLock(60000)) return;
-  try {
-    if (gameConfig().day === g.day) playDay(g.day, false, Math.random);
-  } finally {
-    lock.releaseLock();
+  if (now >= lockAt(g, g.day)) {
+    if (!lock.tryLock(60000)) return;
+    try {
+      if (gameConfig().day === g.day) playDay(g.day, false, Math.random);
+    } finally {
+      lock.releaseLock();
+    }
+  } else if (g.reminders && now >= remindAt(g, g.day)) {
+    if (!lock.tryLock(30000)) return;
+    try {
+      sendReminders(g.day);
+    } finally {
+      lock.releaseLock();
+    }
   }
 }
 
@@ -327,6 +358,114 @@ function apiArt(p) {
   return json({ ok: true, art: art });
 }
 
+function standings(active, cards, matches) {
+  const wins = {};
+  matches.forEach(m => {
+    if (!m.res || m.res.void) return;
+    wins[m.a] = (wins[m.a] || 0) + m.res.wa;
+    if (m.b !== SANTA) wins[m.b] = (wins[m.b] || 0) + m.res.wb;
+  });
+  return rankPlayers(active.map(x => x.email), cards, wins);
+}
+
+// ---------- Daily reminder emails ----------
+
+// Emails every active player who hasn't had today's reminder. Stops early near the
+// Apps Script time limit or the mail quota; the next tick picks up the rest.
+function sendReminders(day) {
+  const g = gameConfig();
+  if (g.day !== day) return 0;
+  const players = loadPlayers();
+  const active = activePlayers(players);
+  const todo = active.filter(p => p.reminded < day);
+  if (!todo.length) return 0;
+  const data = reminderData(g, active);
+  const sh = tab('Players');
+  const started = Date.now();
+  let sent = 0;
+  for (const p of todo) {
+    if (Date.now() - started > 240000 || MailApp.getRemainingDailyQuota() < 1) break;
+    try {
+      const m = reminderEmail(p, g, data);
+      MailApp.sendEmail({ to: p.email, subject: m.subject, name: 'Roy-Hart Yule Duel', htmlBody: m.html, body: m.text });
+      sent++;
+    } catch (err) {
+      console.error('Reminder to ' + p.email + ' failed: ' + err);
+    }
+    sh.getRange(p.row, COL.reminded + 1).setValue(day);
+  }
+  return sent;
+}
+
+function reminderData(g, active) {
+  const cards = loadCards();
+  const matches = loadMatches();
+  return { cards: cards, matches: matches, ranks: standings(active, cards, matches), total: active.length, url: gameUrl(), course: config()['course link'] };
+}
+
+function reminderEmail(p, g, data) {
+  const day = Math.max(g.day, 1);
+  const first = (p.name || '').trim().split(/\s+/)[0] || 'there';
+  const me = data.ranks.find(r => r.email === p.email);
+  const link = data.url + '?t=' + p.token;
+  const date = dayDate(g, day);
+  const lockTime = Utilities.formatDate(lockAt(g, day), TZ, 'h:mm a');
+
+  // Yesterday's results for this player.
+  let won = 0, lost = 0, duelsWon = 0, duels = 0;
+  data.matches.filter(m => m.day === day - 1 && m.res && !m.res.void && (m.a === p.email || m.b === p.email)).forEach(m => {
+    const isA = m.a === p.email;
+    duels++;
+    if ((isA ? m.res.wa : m.res.wb) > (isA ? m.res.wb : m.res.wa)) duelsWon++;
+    m.res.slots.forEach(s => {
+      if (!s.moved || s.w === 'tie') return;
+      if ((s.w === 'a') === isA) won++; else lost++;
+    });
+  });
+  const picks = data.matches.filter(m => m.day === day && (m.a === p.email || m.b === p.email))
+    .reduce((n, m) => n + (m.a === p.email ? m.la : m.lb).length, 0);
+  const slots = 3 * data.matches.filter(m => m.day === day && (m.a === p.email || m.b === p.email)).length;
+
+  const R = 'color:' + EM.RED + ';';
+  const lines = [];
+  if (duels) {
+    const n = k => k + (k === 1 ? ' card' : ' cards');
+    lines.push('🏆 <b style="' + R + '">Yesterday:</b> won ' + duelsWon + ' of ' + duels + ' duels, +' + n(won) + ', −' + n(lost));
+  }
+  if (me) lines.push('🃏 <b style="' + R + '">Your collection:</b> ' + me.count + ' cards · rank #' + me.rank + ' of ' + data.total);
+  lines.push(picks >= slots && slots
+    ? '✅ <b style="' + R + '">Lineup:</b> all ' + slots + ' cards picked. You can still change them.'
+    : '⏰ <b style="' + R + '">Lineup:</b> ' + picks + ' of ' + slots + ' cards picked. Empty slots are filled at random.');
+
+  const subject = '🎄 Yule Duel Day ' + day + ': lineups lock at ' + lockTime;
+  const html = emailShell('Day ' + day + ' of ' + g.days + ' · ' + esc(date),
+    emailText('<p style="' + EM_P + 'margin-top:22px;">Good morning, ' + esc(first) + '!</p>' +
+      '<p style="' + EM_P + '">It\'s <b>Day ' + day + '</b> of Yule Duel. Set your lineup before <b style="' + R + '">' + lockTime + ' today</b>' +
+      (duels ? ', and watch how yesterday\'s duels played out.' : '.') + '</p>') +
+    emailBox(lines.join('<br>')) +
+    emailButton(duels ? '🎁 Watch results &amp; set lineup' : '🎁 Set my lineup', link) +
+    emailText('<p style="' + EM_P + '">Merry Christmas,<br>Chris</p>'),
+    data.course);
+  const text = 'Good morning, ' + first + '!\n\n' +
+    'It\'s Day ' + day + ' of Yule Duel (' + date + '). Set your lineup before ' + lockTime + ' today.\n\n' +
+    lines.map(l => l.replace(/<[^>]+>/g, '').replace('&amp;', '&')).join('\n') + '\n\n' +
+    'Play: ' + link + '\n\nMerry Christmas,\nChris\n\n' + COURSE_TEXT + '\n' + data.course;
+  return { subject: subject, html: html, text: text };
+}
+
+// Sends Chris a copy of today's reminder (or a Day 1 preview before the deal).
+function sendTestReminder() {
+  const ui = SpreadsheetApp.getUi();
+  const meEmail = Session.getActiveUser().getEmail().toLowerCase();
+  const players = loadPlayers();
+  const me = players.find(p => p.email === meEmail);
+  if (!me) { ui.alert('Add yourself (' + meEmail + ') to Players first.'); return; }
+  const g = gameConfig();
+  const m = reminderEmail(me, g, reminderData(g, activePlayers(players)));
+  MailApp.sendEmail({ to: meEmail, subject: '[TEST] ' + m.subject, name: 'Roy-Hart Yule Duel', htmlBody: m.html, body: m.text });
+  ui.alert('Test reminder sent to ' + meEmail + '.');
+}
+
 // ---------- Game API ----------
 
 function apiState(p) {
@@ -350,13 +489,7 @@ function apiState(p) {
 
   const cards = phase === 'before' ? [] : loadCards();
   const matches = phase === 'before' ? [] : loadMatches();
-  const wins = {};
-  matches.forEach(m => {
-    if (!m.res || m.res.void) return;
-    wins[m.a] = (wins[m.a] || 0) + m.res.wa;
-    if (m.b !== SANTA) wins[m.b] = (wins[m.b] || 0) + m.res.wb;
-  });
-  const ranks = rankPlayers(active.map(x => x.email), cards, wins);
+  const ranks = standings(active, cards, matches);
   const row = r => ({ email: face(r.email), count: r.count, faces: r.faces, wins: r.wins, rank: r.rank });
   const mine = ranks.find(r => r.email === email);
 

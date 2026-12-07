@@ -49,6 +49,7 @@ const TEST_ACTIONS = {
     writeRows('Art', ['email', 'art'], rows.slice(0, n).map(r => [r[0], fakeArt(r[2], r[3])]));
     CacheService.getScriptCache().removeAll(rows.map(r => 'art:' + r[0]));
     setConfig('current day', '0');
+    setConfig('reminders', 'off'); // fake addresses: never email them
     setConfig('start date', '2026-12-14');
     setConfig('lock time', '10:00');
     return { players: n };

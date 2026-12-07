@@ -6,12 +6,12 @@ const MAX_IMAGE_CHARS = 2500000; // base64 data URL length, about 1.8 MB
 const TZ = 'America/New_York';
 
 const TABS = {
-  Players: ['email', 'name', 'nickname', 'suit', 'token', 'card file ID', 'submitted at', 'invited at', 'seen day', 'status'],
+  Players: ['email', 'name', 'nickname', 'suit', 'token', 'card file ID', 'submitted at', 'invited at', 'seen day', 'status', 'reminded day'],
   Cards: ['copy ID', 'featured player', 'current owner', 'acquired day'],
   Matches: ['day', 'round', 'match ID', 'player A', 'player B', 'lineup A', 'lineup B', 'results'],
   Config: ['key', 'value'],
 };
-const COL = { email: 0, name: 1, nickname: 2, suit: 3, token: 4, file: 5, submitted: 6, invited: 7, seen: 8, status: 9 };
+const COL = { email: 0, name: 1, nickname: 2, suit: 3, token: 4, file: 5, submitted: 6, invited: 7, seen: 8, status: 9, reminded: 10 };
 
 const CONFIG_DEFAULTS = [
   ['deadline', '2026-12-10T23:59:00-05:00'],
@@ -27,6 +27,9 @@ const CONFIG_DEFAULTS = [
   ['days', '5'],
   ['hand per suit', '5'],
   ['late submit', ''], // comma-separated emails allowed to submit after the deadline (card fixes)
+  ['reminders', 'on'], // daily game-day reminder emails: on or off
+  ['reminder time', '07:00'],
+  ['game url', ''], // defaults to builder url + play.html
 ];
 
 // ---------- Sheet menu ----------
@@ -40,6 +43,7 @@ function onOpen() {
     .addItem('4. Send invites (not yet invited)', 'sendInvites')
     .addSeparator()
     .addItem('5. Deal cards and open Day 1', 'dealGame')
+    .addItem('   Send test reminder to me', 'sendTestReminder')
     .addSubMenu(SpreadsheetApp.getUi().createMenu('Game admin')
       .addItem('Play current day now', 'adminResolveNow')
       .addItem('Re-run last played day', 'adminRerun')
@@ -264,69 +268,33 @@ function sendInvite(row) {
 }
 
 function inviteHtml(first, link, deadline, course) {
-  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  const p = 'margin:0 0 14px;font-size:16px;line-height:1.55;color:#2b2b2b;';
-  const RED = '#b3122a', GREEN = '#1f6b45', GOLD = '#f6d36b', PINE = '#0f3b2a';
-
-  // Candy-cane stripe: alternating red and white cells.
-  let stripe = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>';
-  for (let i = 0; i < 24; i++) stripe += '<td height="10" style="height:10px;line-height:10px;font-size:0;background:' + (i % 2 ? '#ffffff' : RED) + ';">&nbsp;</td>';
-  stripe += '</tr></table>';
-
+  const p = EM_P, RED = EM.RED;
   const suit = (emoji, name, beats, color) =>
     '<td width="33%" align="center" valign="top" style="padding:0 4px;">' +
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:' + color + ';border-radius:12px;">' +
     '<tr><td align="center" style="padding:12px 6px;">' +
     '<div style="font-size:34px;line-height:40px;">' + emoji + '</div>' +
     '<div style="font-size:15px;font-weight:bold;color:#ffffff;letter-spacing:1px;">' + name + '</div>' +
-    '<div style="font-size:12px;color:' + GOLD + ';">beats ' + beats + '</div>' +
+    '<div style="font-size:12px;color:' + EM.GOLD + ';">beats ' + beats + '</div>' +
     '</td></tr></table></td>';
 
-  return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:' + PINE + ';padding:20px 10px;font-family:Arial,Helvetica,sans-serif;">' +
-    '<tr><td align="center">' +
-    '<div style="font-size:18px;line-height:28px;color:#cfe3d8;letter-spacing:10px;padding-bottom:10px;">❄ ✦ ❄ ✦ ❄</div>' +
-    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:14px;overflow:hidden;">' +
-    '<tr><td>' + stripe + '</td></tr>' +
-    '<tr><td style="background:' + RED + ';padding:24px 24px 22px;text-align:center;">' +
-    '<img src="https://files.smartsites.parentsquare.com/4898/img_pd_102121_mxvilf.png" alt="Roy-Hart" height="48" style="display:block;margin:0 auto 12px;border:0;">' +
-    '<div style="font-size:12px;letter-spacing:3px;text-transform:uppercase;color:' + GOLD + ';">★ Staff Christmas Game ★</div>' +
-    '<div style="font-size:30px;line-height:38px;font-weight:bold;color:#ffffff;margin-top:4px;">Roy-Hart Yule Duel</div>' +
-    '<div style="font-size:16px;color:#ffe9ec;margin-top:6px;">🎄 Build your player card 🎄</div></td></tr>' +
+  return emailShell('🎄 Build your player card 🎄',
     '<tr><td style="padding:26px 24px 8px;">' +
     '<p style="' + p + '">Hi ' + esc(first) + ',</p>' +
     '<p style="' + p + '">We\'re playing a Christmas staff game: <b style="color:' + RED + ';">Roy-Hart Yule Duel!</b></p>' +
     '<p style="' + p + '">Want to play? Build your player card now. Pick Elf, Reindeer, or Snowman, snap your face into the costume, and add a nickname.</p>' +
     '</td></tr>' +
     '<tr><td style="padding:4px 20px 18px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>' +
-    suit('🧝', 'ELF', 'Reindeer', GREEN) + suit('🦌', 'REINDEER', 'Snowman', '#8a2f2f') + suit('⛄', 'SNOWMAN', 'Elf', '#2b5f8f') +
+    suit('🧝', 'ELF', 'Reindeer', EM.GREEN) + suit('🦌', 'REINDEER', 'Snowman', '#8a2f2f') + suit('⛄', 'SNOWMAN', 'Elf', '#2b5f8f') +
     '</tr></table></td></tr>' +
-    '<tr><td align="center" style="padding:4px 24px 22px;">' +
-    '<table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="background:' + GREEN + ';border:3px solid ' + GOLD + ';border-radius:99px;">' +
-    '<a href="' + esc(link) + '" style="display:inline-block;padding:13px 30px;font-size:17px;font-weight:bold;color:#ffffff;text-decoration:none;">🎁 Build my card</a></td></tr></table></td></tr>' +
-    '<tr><td style="padding:0 24px 20px;">' +
-    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#fdf6e3;border:2px dashed ' + RED + ';border-radius:12px;">' +
-    '<tr><td style="padding:14px 18px;font-size:16px;line-height:1.7;color:#2b2b2b;">' +
-    '🔔 <b style="color:' + RED + ';">Deadline:</b> ' + esc(deadline) + '<br>' +
-    '⭐ <b style="color:' + RED + ';">Game week:</b> December 14–18<br>' +
-    '⏱️ <b style="color:' + RED + ';">Time:</b> under 5 minutes a day</td></tr></table></td></tr>' +
-    '<tr><td style="padding:0 24px 8px;">' +
-    '<p style="' + p + '">You\'ll collect cards featuring your coworkers and battle to build the biggest collection. Playing takes under 5 minutes a day: set your lineup before 10:00 AM, then watch your duels whenever you like. By submitting a card, you\'re OK with other staff players seeing and collecting it. Your card shows your nickname and your email address.</p>' +
-    '<p style="' + p + '">Rules coming soon.</p>' +
-    '<p style="' + p + '">Merry Christmas,<br>Chris</p></td></tr>' +
-    '<tr><td style="padding:6px 24px 24px;">' +
-    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef6f1;border:2px solid ' + GREEN + ';border-radius:12px;">' +
-    '<tr><td align="center" style="padding:18px 20px;">' +
-    '<div style="font-size:12px;letter-spacing:3px;text-transform:uppercase;color:' + GREEN + ';font-weight:bold;">💡 For your classroom</div>' +
-    '<div style="font-size:15px;line-height:1.5;color:#2b2b2b;margin:8px 0 4px;">Want to learn how to build apps like these for your classroom? Sign up for the</div>' +
-    '<div style="font-size:19px;line-height:1.35;font-weight:bold;color:' + RED + ';margin:0 0 6px;">“Creating Your Own Digital Classroom Tools”</div>' +
-    '<div style="font-size:15px;line-height:1.5;color:#2b2b2b;margin:0 0 14px;">course: 15-minute lessons giving you the tools to build your own custom classroom apps.</div>' +
-    '<table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="background:' + RED + ';border-radius:99px;">' +
-    '<a href="' + esc(course) + '" style="display:inline-block;padding:10px 24px;font-size:15px;font-weight:bold;color:#ffffff;text-decoration:none;">Sign up for the course</a></td></tr></table>' +
-    '</td></tr></table></td></tr>' +
-    '<tr><td>' + stripe + '</td></tr>' +
-    '</table>' +
-    '<div style="font-size:18px;line-height:28px;color:#cfe3d8;letter-spacing:10px;padding-top:10px;">❄ ✦ ❄ ✦ ❄</div>' +
-    '</td></tr></table>';
+    emailButton('🎁 Build my card', link) +
+    emailBox('🔔 <b style="color:' + RED + ';">Deadline:</b> ' + esc(deadline) + '<br>' +
+      '⭐ <b style="color:' + RED + ';">Game week:</b> December 14–18<br>' +
+      '⏱️ <b style="color:' + RED + ';">Time:</b> under 5 minutes a day') +
+    emailText('<p style="' + p + '">You\'ll collect cards featuring your coworkers and battle to build the biggest collection. Playing takes under 5 minutes a day: set your lineup before 10:00 AM, then watch your duels whenever you like. By submitting a card, you\'re OK with other staff players seeing and collecting it. Your card shows your nickname and your email address.</p>' +
+      '<p style="' + p + '">Rules coming soon.</p>' +
+      '<p style="' + p + '">Merry Christmas,<br>Chris</p>'),
+    course);
 }
 
 function inviteText(first, link, deadline, course) {

@@ -82,7 +82,17 @@ function load(opts = {}) {
       base64Decode: s => [...Buffer.from(s, 'base64')].map(b => (b > 127 ? b - 256 : b)),
       base64Encode: bytes => Buffer.from(bytes.map(b => (b + 256) % 256)).toString('base64'),
       newBlob: (bytes, type, name) => ({ getBytes: () => bytes, getContentType: () => type, name }),
-      formatDate: d => new Date(d).toISOString(),
+      formatDate: (d, tz, fmt) => {
+        const part = o => new Intl.DateTimeFormat('en-US', { timeZone: tz, ...o }).format(new Date(d.getTime()));
+        const two = n => String(n).padStart(2, '0');
+        const map = {
+          yyyy: () => part({ year: 'numeric' }), MMMM: () => part({ month: 'long' }), MM: () => two(part({ month: 'numeric' })),
+          dd: () => two(part({ day: 'numeric' })), d: () => part({ day: 'numeric' }), EEEE: () => part({ weekday: 'long' }),
+          HH: () => two(Number(part({ hour: 'numeric', hourCycle: 'h23' }))), mm: () => two(part({ minute: 'numeric' })),
+          h: () => part({ hour: 'numeric', hour12: true }).replace(/\s?[AP]M/, ''), a: () => part({ hour: 'numeric', hour12: true }).slice(-2),
+        };
+        return fmt.replace(/'[^']*'|yyyy|MMMM|MM|dd|EEEE|HH|mm|h|a|d/g, t => (t[0] === "'" ? t.slice(1, -1) : map[t]()));
+      },
     },
     LockService: { getScriptLock: () => ({ tryLock: () => true, waitLock() {}, releaseLock() {} }) },
     CacheService: {
@@ -112,7 +122,7 @@ function load(opts = {}) {
 
   const ctx = vm.createContext(services);
   const dir = path.join(__dirname, '..', 'apps-script');
-  const src = ['Code.gs', 'Engine.gs', 'Game.gs'].map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
+  const src = ['Code.gs', 'Email.gs', 'Engine.gs', 'Game.gs'].map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
   vm.runInContext(src, ctx, { filename: 'apps-script' });
 
   const api = {

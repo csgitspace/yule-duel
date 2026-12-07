@@ -20,6 +20,7 @@ button:disabled{opacity:.45;cursor:default}
 header{display:flex;align-items:center;gap:14px;margin-bottom:14px}
 header .who{flex:1;min-width:0}
 header .stats{font-size:14px;color:var(--g)}
+.datebar{display:inline-flex;align-items:center;gap:6px;background:#fff;border:2px solid var(--l);border-radius:99px;padding:5px 12px;font-size:14px;font-weight:600;margin:0 0 12px}
 .tabs{display:flex;gap:6px;margin:0 0 14px;flex-wrap:wrap}
 .tabs button{border-color:var(--l);color:var(--d);font-size:14px;padding:7px 12px}
 .tabs button.on{background:var(--p);border-color:var(--p);color:#fff}
@@ -147,6 +148,8 @@ function h(t,a,...kids){
  kids.flat().forEach(k=>{if(k!=null&&k!==false)e.append(k.nodeType?k:String(k))});
  return e;
 }
+// Each game day is the calendar date of its 10:00 AM lock.
+const dayDate=(d,o)=>new Date(new Date(S.firstLock).getTime()+(d-1)*864e5).toLocaleDateString('en-US',{timeZone:'America/New_York',weekday:'long',month:'long',day:'numeric',...o});
 const fmt=iso=>new Date(iso).toLocaleString('en-US',{timeZone:'America/New_York',weekday:'long',month:'long',day:'numeric',hour:'numeric',minute:'2-digit'});
 function until(iso){const m=Math.max(0,Math.round((new Date(iso)-Date.now())/60000));return m>=1440?Math.floor(m/1440)+'d '+Math.floor(m%1440/60)+'h':m>=60?Math.floor(m/60)+'h '+m%60+'m':m+'m'}
 
@@ -215,6 +218,8 @@ function render(){
    h('div',{class:'stats'},me.playing&&S.phase!=='before'?`Rank #${me.rank} of ${S.leaderboard.total} · ${me.count} cards`:S.phase==='final'?'Game over':'')),
   S.results.length?h('button',{onclick:()=>replay(S.results.slice(-1),false)},'▶ Watch Day '+S.results[S.results.length-1].day):null));
 
+ app.append(h('div',{class:'datebar'},'📅 ',S.phase==='lineup'?'Day '+S.day+' of '+S.days+' · '+dayDate(S.day)
+  :S.phase==='final'?'Final results · '+dayDate(S.days):'Game week starts '+dayDate(1)));
  if(S.phase==='final')app.append(winnerBanner());
  if(S.phase==='before'){
   app.append(h('div',{class:'box'},h('h2',{},me.playing?'You’re in! 🎄':'Welcome to Yule Duel'),
@@ -249,7 +254,7 @@ function lineupView(){
   wrap.append(h('div',{class:'box'},h('h2',{},'Lineups are locked 🔒'),h('p',{},'Day '+S.day+' duels are being played. Results usually appear within a few minutes of 10:00 AM. This page checks again every minute.')));
   return wrap;
  }
- wrap.append(h('div',{class:'box'},h('div',{class:'eye'},'Day '+S.day+' of '+S.days),
+ wrap.append(h('div',{class:'box'},h('div',{class:'eye'},'Day '+S.day+' of '+S.days+' · '+dayDate(S.day)),
   h('h2',{style:'margin-top:4px'},'Pick 3 cards for each duel'),
   h('div',{class:'muted'},'Locks '+fmt(S.lockAt)+' (in '+until(S.lockAt)+'). Each card plays once a day. Any empty slots are filled at random when lineups lock.'),rules()));
  const used=usedMap();
@@ -330,7 +335,9 @@ function cardsView(){
 }
 function boardView(){
  const lb=S.leaderboard;
+ const played=S.phase==='final'?S.days:S.day-1;
  const wrap=h('div',{class:'box'},h('h2',{},S.phase==='final'?'Final standings':'Leaderboard'),
+  played>0?h('div',{class:'eye',style:'margin:-4px 0 6px'},'After Day '+played+' · '+dayDate(played)):null,
   h('p',{class:'muted',style:'margin-top:-4px'},lb.total+' players. Ranked by cards held, then different staff collected, then duel wins. Updates at 10:00 AM each day.'));
  const ul=h('ul',{class:'lb'});
  const row=r=>h('li',{class:r.email===S.me.email?'me':''},h('span',{class:'rk'},r.rank),card(r.email,'xs'),
@@ -371,7 +378,7 @@ function replay(days,mark){
  steps=[];
  days.forEach(d=>{
   steps.push(()=>{stage(h('div',{class:'eye',style:'color:var(--gold)'},'Results are in'),h('div',{class:'big'},'Day '+d.day),
-   h('div',{},d.duels.length+' duels'));return '▶ Play'});
+   h('div',{},dayDate(d.day)),h('div',{style:'opacity:.75'},d.duels.length+' duels'));return '▶ Play'});
   d.duels.forEach((duel,k)=>{
    steps.push(()=>splash(duel,k,d.duels.length));
    steps.push(()=>board(duel));

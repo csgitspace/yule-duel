@@ -74,6 +74,23 @@ function runWeek(label, n, suitFor, seed, opts = {}) {
     }
     const live = g.players.filter(p => p.email !== removed);
 
+    // Reminder emails: none before reminder time, one per active player after, never twice.
+    const mailBefore = g.log.mail.length;
+    const remind = g.ctx.remindAt(gc(), day).getTime();
+    check(new Date(remind).toISOString() === new Date(lock - 3 * 3600 * 1000).toISOString(), `reminder at ${new Date(remind).toISOString()}, lock ${new Date(lock).toISOString()}`);
+    g.setNow(remind - 60000); g.ctx.tick();
+    check(g.log.mail.length === mailBefore, 'reminder sent before reminder time');
+    g.setNow(remind + 60000); g.ctx.tick(); g.ctx.tick();
+    const sent = g.log.mail.slice(mailBefore);
+    check(sent.length === live.length, `day ${day}: ${sent.length} reminders for ${live.length} players`);
+    check(new Set(sent.map(m => m.to)).size === sent.length, 'duplicate reminder');
+    check(!sent.some(m => m.to === 'viewer@royhart.org' || m.to === removed), 'reminder sent to a non-player');
+    check(sent.every(m => m.body.indexOf('?t=') > 0 && m.subject.indexOf('Day ' + day) > 0), 'reminder missing link or day');
+    if (day > 1) check(sent.every(m => /Yesterday: won \d+ of \d+ duels/.test(m.body)), 'reminder missing yesterday results');
+    if (day === 1 && label.startsWith('Odd')) require('fs').writeFileSync(require('path').join(require('os').tmpdir(), 'yd-reminder.html'), '<meta charset=utf-8><body style=margin:0>' + sent[0].htmlBody);
+    if (day === 2 && label.startsWith('Odd')) require('fs').writeFileSync(require('path').join(require('os').tmpdir(), 'yd-reminder2.html'), '<meta charset=utf-8><body style=margin:0>' + sent[0].htmlBody);
+    g.setNow(lock - 3600 * 1000);
+
     // Most players set lineups through the API; the rest are left for the random fill.
     live.forEach((p, i) => {
       const st = g.doGet({ action: 'state', t: p.token });
