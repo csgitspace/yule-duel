@@ -51,7 +51,7 @@ const cfg = g.ctx.gameConfig();
 if (cfg.day <= cfg.days) g.setNow(g.ctx.lockAt(cfg, cfg.day).getTime() - 3 * 3600 * 1000);
 
 const page = fs.readFileSync(path.join(__dirname, '..', 'play.html'), 'utf8')
-  .replace(/const API_URL='[^']*';/, `const API_URL='http://localhost:${PORT}/api';`);
+  .replace(/const API_URL=[^;]*;/, `const API_URL='http://localhost:${PORT}/api';`);
 
 http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');

@@ -125,7 +125,11 @@ header .stats{font-size:14px;color:var(--g)}
   <div class="stage" id="stage"></div>
 </div>
 <script>
-const API_URL='https://script.google.com/macros/s/AKfycbyseKUGcwBWwynD0c49wzbQMF5wUwa_PVU0NNfHSrEEELpFftPfFMWDINP-p9nwtW4nDQ/exec';
+// ?test=1 plays the "Yule Duel TEST" copy, which holds only fake players.
+const TEST=new URLSearchParams(location.search).get('test')==='1';
+const API_URL=TEST?'https://script.google.com/macros/s/AKfycbx2ALQd9TEjjnYxgZQhhGvg3t29veutv94XqlaT--xSufWgdDDMZC7zlnt7u1Btr9SIHg/exec'
+ :'https://script.google.com/macros/s/AKfycbyseKUGcwBWwynD0c49wzbQMF5wUwa_PVU0NNfHSrEEELpFftPfFMWDINP-p9nwtW4nDQ/exec';
+if(TEST)document.title='TEST · '+document.title;
 const token=new URLSearchParams(location.search).get('t')||'';
 const SANTA='SANTA',SUITS=['elf','reindeer','snowman'];
 const ICON={elf:'🧝',reindeer:'🦌',snowman:'⛄'},NAME={elf:'Elf',reindeer:'Reindeer',snowman:'Snowman'};
@@ -202,7 +206,7 @@ function render(){
  const me=S.me;
  app.append(h('header',{},
   me.playing?card(me.email,'s'):null,
-  h('div',{class:'who'},h('div',{class:'eye'},'Roy-Hart Yule Duel'),h('h1',{},me.nickname||'Welcome'),
+  h('div',{class:'who'},h('div',{class:'eye'},TEST?'🧪 TEST GAME · fake players':'Roy-Hart Yule Duel'),h('h1',{},me.nickname||'Welcome'),
    h('div',{class:'stats'},me.playing&&S.phase!=='before'?`Rank #${me.rank} of ${S.leaderboard.total} · ${me.count} cards`:S.phase==='final'?'Game over':'')),
   S.results.length?h('button',{onclick:()=>replay(S.results.slice(-1),false)},'▶ Watch Day '+S.results[S.results.length-1].day):null));
 
