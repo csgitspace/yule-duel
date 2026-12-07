@@ -118,7 +118,15 @@ function doGet(e) {
   const hit = findPlayer(p.t);
   if (!hit) return json({ ok: false, error: 'This link is not recognized. Use the personal link from your invite email.' });
   const r = hit.values, deadline = deadlineDate();
+  let card = null;
+  if (r[COL.file]) {
+    try {
+      const blob = DriveApp.getFileById(r[COL.file]).getBlob();
+      card = 'data:' + blob.getContentType() + ';base64,' + Utilities.base64Encode(blob.getBytes());
+    } catch (err) { /* file missing; builder just won't show it */ }
+  }
   return json({
+    card: card,
     ok: true,
     name: String(r[COL.name] || r[COL.email]),
     email: String(r[COL.email]),

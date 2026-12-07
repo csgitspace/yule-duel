@@ -20,6 +20,8 @@ input[type=text]{width:100%;font:inherit;padding:10px;border:2px solid #AC9AC9;b
 input[type=range]{width:100%;accent-color:#63419A}
 #who{background:#F3F0F8;border-radius:10px;padding:10px 12px;font-size:14px;margin:0 0 18px}
 #who:empty{display:none}
+#who .saved{display:flex;gap:12px;align-items:center;margin-top:10px}
+#who .saved img{width:90px;border-radius:8px;box-shadow:0 2px 8px rgba(99,65,154,.25);cursor:zoom-in}
 .ok{display:flex;gap:10px;align-items:flex-start;font-size:14px;color:#636263;margin:0 0 14px}
 .ok input{accent-color:#63419A;width:18px;height:18px;margin:1px 0 0;flex:none}
 #phone{background:#F3F0F8;border-radius:10px;padding:14px;text-align:center;font-size:14px;color:#636263;margin:-6px 0 18px}
@@ -175,11 +177,12 @@ $('save').onclick=()=>{draw();const a=document.createElement('a');a.download='my
 $('submit').onclick=async()=>{
  draw();busy=true;refresh();say('Sending your card…');
  try{
+  const image=c.toDataURL('image/jpeg',0.9);
   const r=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
-   body:JSON.stringify({action:'submit',t:token,suit,nickname:$('nick').value.trim(),image:c.toDataURL('image/jpeg',0.9)})});
+   body:JSON.stringify({action:'submit',t:token,suit,nickname:$('nick').value.trim(),image})});
   const d=await r.json();
   if(!d.ok)throw new Error(d.error||'Something went wrong.');
-  me.submittedAt=d.submittedAt;showWho();
+  me.submittedAt=d.submittedAt;me.card=image;showWho();
   say('Card submitted! You can resubmit any time before the deadline to replace it.');
  }catch(err){say(err instanceof TypeError?'Could not reach the server. Check your connection and try again.':err.message,true)}
  busy=false;refresh();
@@ -191,6 +194,12 @@ function showWho(){
  w.append(!me.open?'Card submissions are closed.'
   :me.submittedAt?'Your card is in. Submitting again replaces it.'
   :'Submit by '+me.deadlineText+' to join the game.');
+ if(me.card){
+  const s=document.createElement('div');s.className='saved';
+  const i=new Image();i.src=me.card;i.alt='Your submitted card';i.onclick=()=>window.open().document.body.append(i.cloneNode());
+  const t=document.createElement('span');t.textContent='Your submitted card. To change it, take or upload a new photo and submit again.';
+  s.append(i,t);w.append(s);
+ }
 }
 async function init(){
  loop();
