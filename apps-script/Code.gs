@@ -6,12 +6,12 @@ const MAX_IMAGE_CHARS = 2500000; // base64 data URL length, about 1.8 MB
 const TZ = 'America/New_York';
 
 const TABS = {
-  Players: ['email', 'name', 'nickname', 'suit', 'token', 'card file ID', 'submitted at', 'invited at', 'seen day', 'status', 'reminded day'],
+  Players: ['email', 'name', 'nickname', 'suit', 'token', 'card file ID', 'submitted at', 'invited at', 'seen day', 'status', 'reminded day', 'rules sent', 'winner sent'],
   Cards: ['copy ID', 'featured player', 'current owner', 'acquired day'],
   Matches: ['day', 'round', 'match ID', 'player A', 'player B', 'lineup A', 'lineup B', 'results'],
   Config: ['key', 'value'],
 };
-const COL = { email: 0, name: 1, nickname: 2, suit: 3, token: 4, file: 5, submitted: 6, invited: 7, seen: 8, status: 9, reminded: 10 };
+const COL = { email: 0, name: 1, nickname: 2, suit: 3, token: 4, file: 5, submitted: 6, invited: 7, seen: 8, status: 9, reminded: 10, rules: 11, winner: 12 };
 
 const CONFIG_DEFAULTS = [
   ['deadline', '2026-12-10T23:59:00-05:00'],
@@ -43,7 +43,12 @@ function onOpen() {
     .addItem('4. Send invites (not yet invited)', 'sendInvites')
     .addSeparator()
     .addItem('5. Deal cards and open Day 1', 'dealGame')
-    .addItem('   Send test reminder to me', 'sendTestReminder')
+    .addItem('6. Send rules email to players', 'sendRulesEmails')
+    .addItem('7. Send winner email to players', 'sendWinnerEmails')
+    .addSubMenu(SpreadsheetApp.getUi().createMenu('Email previews (to me)')
+      .addItem('Rules email', 'sendTestRules')
+      .addItem('Daily reminder', 'sendTestReminder')
+      .addItem('Winner email', 'sendTestWinner'))
     .addSubMenu(SpreadsheetApp.getUi().createMenu('Game admin')
       .addItem('Play current day now', 'adminResolveNow')
       .addItem('Re-run last played day', 'adminRerun')

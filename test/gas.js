@@ -122,7 +122,8 @@ function load(opts = {}) {
 
   const ctx = vm.createContext(services);
   const dir = path.join(__dirname, '..', 'apps-script');
-  const src = ['Code.gs', 'Email.gs', 'Engine.gs', 'Game.gs'].map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
+  // Same order Apps Script loads files in (alphabetical), so cross-file top-level references fail here too.
+  const src = fs.readdirSync(dir).filter(f => f.endsWith('.gs')).sort().map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
   vm.runInContext(src, ctx, { filename: 'apps-script' });
 
   const api = {

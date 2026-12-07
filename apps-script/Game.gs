@@ -84,6 +84,8 @@ function loadPlayers() {
     seen: Number(r[COL.seen]) || 0,
     removed: String(r[COL.status] || '').toLowerCase() === 'removed',
     reminded: Number(r[COL.reminded]) || 0,
+    rules: !!r[COL.rules],
+    winner: !!r[COL.winner],
   })).filter(p => p.email);
 }
 
@@ -131,7 +133,7 @@ function newMatches(day, pairs) {
 function ensureGameColumns() {
   SpreadsheetApp.getActive().setSpreadsheetTimeZone(TZ);
   const sh = tab('Players');
-  sh.getRange(1, COL.seen + 1, 1, 3).setValues([['seen day', 'status', 'reminded day']]);
+  sh.getRange(1, COL.seen + 1, 1, 5).setValues([['seen day', 'status', 'reminded day', 'rules sent', 'winner sent']]);
   const cfg = tab('Config');
   const have = cfg.getDataRange().getValues().map(r => r[0]);
   CONFIG_DEFAULTS.filter(([k]) => have.indexOf(k) < 0).forEach(r => cfg.appendRow(r));

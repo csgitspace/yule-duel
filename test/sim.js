@@ -31,6 +31,11 @@ function newGame(n, suitFor, seed) {
 
 function cardsOf(g) { return g.ctx.loadCards(); }
 
+// Rendered email previews land in the OS temp folder for a visual check.
+function savePreview(name, html) {
+  require('fs').writeFileSync(require('path').join(require('os').tmpdir(), name), '<meta charset=utf-8><body style=margin:0>' + html);
+}
+
 function runWeek(label, n, suitFor, seed, opts = {}) {
   console.log(`\n${label}: ${n} players`);
   const g = newGame(n, suitFor, seed);
@@ -54,6 +59,20 @@ function runWeek(label, n, suitFor, seed, opts = {}) {
       if (others(s) >= faces.length) check(new Set(faces).size === faces.length, `${p.email} has duplicate ${s} faces with a big enough pool`);
     });
   });
+  // Rules email: once to each player, never to the non-player, never twice. Winner email waits for the end.
+  const mail0 = g.log.mail.length;
+  const rules = g.ctx.sendAnnouncements('rules');
+  check(rules.sent === n && rules.left === 0, `rules email sent ${rules.sent} of ${n}`);
+  check(g.ctx.sendAnnouncements('rules').sent === 0, 'rules email sent twice');
+  check(g.ctx.sendAnnouncements('winner').sent === 0, 'winner email sent before the game ended');
+  const ruleMail = g.log.mail.slice(mail0);
+  check(!ruleMail.some(m => m.to === 'viewer@royhart.org'), 'rules email to a non-player');
+  check(ruleMail.every(m => /hand is ready: 15 cards/.test(m.body) && m.body.indexOf('?t=') > 0), 'rules email missing hand or link');
+  if (label.startsWith('Odd')) {
+    check(ruleMail.every(m => /Santa plays too/.test(m.body)), 'rules email should explain Santa with an odd count');
+    savePreview('yd-rules.html', ruleMail[0].htmlBody);
+  }
+
   const viewer = g.doGet({ action: 'state', t: 'f'.repeat(32) });
   check(viewer.ok && !viewer.me.playing && viewer.collection.length === 0, 'non-player sees state without a hand');
 
@@ -161,6 +180,17 @@ function runWeek(label, n, suitFor, seed, opts = {}) {
   const fin = g.doGet({ action: 'state', t: g.players[1].token });
   check(fin.phase === 'final' && fin.leaderboard.top.length > 0, 'final leaderboard missing');
   if (removed) check(!fin.leaderboard.top.some(r => r.email === removed), 'removed player is on the leaderboard');
+
+  const mail1 = g.log.mail.length;
+  const win = g.ctx.sendAnnouncements('winner');
+  const expected = g.players.length - (removed ? 1 : 0);
+  check(win.sent === expected, `winner email sent ${win.sent} of ${expected}`);
+  check(g.ctx.sendAnnouncements('winner').sent === 0, 'winner email sent twice');
+  const winMail = g.log.mail.slice(mail1);
+  const champNick = 'Nick ' + Number(fin.leaderboard.top[0].email.slice(1, 3));
+  check(winMail.every(m => m.subject.indexOf(champNick) > 0), `winner subject should name ${champNick}: ${winMail[0] && winMail[0].subject}`);
+  check(!winMail.some(m => m.to === removed || m.to === 'viewer@royhart.org'), 'winner email to a non-player');
+  if (label.startsWith('Odd')) savePreview('yd-winner.html', winMail.find(m => m.to !== fin.leaderboard.top[0].email).htmlBody);
 
   // Re-run the last day: cards go back to the snapshot and replay; totals still balance.
   const preRerun = cardsOf(g).filter(c => c.o).length;

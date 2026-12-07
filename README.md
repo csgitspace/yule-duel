@@ -32,6 +32,14 @@ Only staff who submit a card are in the game. Resubmitting before the deadline r
    - **Remove a player**: drops them from the game and leaderboard. Anyone due to face them today faces Santa instead.
    - **Refresh card art cache**: after fixing a card. To let a player resubmit after the deadline, add their email to `late submit` on the Config tab.
 
+Emails (all in the Christmas template, all ending with the course callout; preview any of them under **Email previews (to me)**):
+- **Invite** (menu 4): every imported staff member.
+- **Rules** (menu 6, after the deal): each player's hand, the rules, and the schedule.
+- **Daily reminder** (automatic, `reminder time` on each game day): yesterday's results, card count and rank, and lineup status. Turn off with `reminders` = `off`.
+- **Winner** (menu 7, after the last day): champion, top 10, and each player's finish.
+
+Rules and winner emails go to active players only, once each; a run cut short by the time or mail limit can be run again to finish.
+
 Config: `start date` is Day 1 (each later day locks 24 hours after the one before), plus `days`, `lock time`, `floor`, and `hand per suit`.
 
 After editing `Code.gs`, redeploy to the same deployment so the `/exec` URL stays the same: `clasp push` then `clasp create-deployment -i <deployment ID>` (or **Deploy > Manage deployments > Edit > New version**). `.clasp.json` is gitignored.
