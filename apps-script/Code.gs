@@ -6,12 +6,12 @@ const MAX_IMAGE_CHARS = 2500000; // base64 data URL length, about 1.8 MB
 const TZ = 'America/New_York';
 
 const TABS = {
-  Players: ['email', 'name', 'nickname', 'suit', 'token', 'card file ID', 'submitted at', 'invited at'],
-  Cards: ['copy ID', 'featured player', 'current owner'],
-  Matches: ['day', 'player A', 'player B', 'lineup A', 'lineup B', 'results'],
+  Players: ['email', 'name', 'nickname', 'suit', 'token', 'card file ID', 'submitted at', 'invited at', 'seen day', 'status'],
+  Cards: ['copy ID', 'featured player', 'current owner', 'acquired day'],
+  Matches: ['day', 'round', 'match ID', 'player A', 'player B', 'lineup A', 'lineup B', 'results'],
   Config: ['key', 'value'],
 };
-const COL = { email: 0, name: 1, nickname: 2, suit: 3, token: 4, file: 5, submitted: 6, invited: 7 };
+const COL = { email: 0, name: 1, nickname: 2, suit: 3, token: 4, file: 5, submitted: 6, invited: 7, seen: 8, status: 9 };
 
 const CONFIG_DEFAULTS = [
   ['deadline', '2026-12-10T23:59:00-05:00'],
@@ -23,6 +23,10 @@ const CONFIG_DEFAULTS = [
   ['card folder id', ''],
   ['staff sheet id', ''],
   ['import exclude', ''], // comma-separated emails of shared/service accounts
+  ['start date', '2026-12-14'], // day 1; each later day locks 24 hours after the one before
+  ['days', '5'],
+  ['hand per suit', '5'],
+  ['late submit', ''], // comma-separated emails allowed to submit after the deadline (card fixes)
 ];
 
 // ---------- Sheet menu ----------
@@ -34,6 +38,14 @@ function onOpen() {
     .addItem('   Create tokens for manual rows', 'createTokens')
     .addItem('3. Send test invite to me', 'sendTestInvite')
     .addItem('4. Send invites (not yet invited)', 'sendInvites')
+    .addSeparator()
+    .addItem('5. Deal cards and open Day 1', 'dealGame')
+    .addSubMenu(SpreadsheetApp.getUi().createMenu('Game admin')
+      .addItem('Play current day now', 'adminResolveNow')
+      .addItem('Re-run last played day', 'adminRerun')
+      .addItem('Remove a player', 'adminRemovePlayer')
+      .addItem('Refresh card art cache', 'adminRefreshArt')
+      .addItem('Reinstall 10 AM lock check', 'adminInstallTicker'))
     .addToUi();
 }
 
@@ -114,6 +126,8 @@ function createTokens() {
 
 function doGet(e) {
   const p = (e && e.parameter) || {};
+  if (p.action === 'state') return apiState(p);
+  if (p.action === 'art') return apiArt(p);
   if (p.action !== 'me') return json({ ok: false, error: 'Unknown request.' });
   const hit = findPlayer(p.t);
   if (!hit) return json({ ok: false, error: 'This link is not recognized. Use the personal link from your invite email.' });
@@ -141,6 +155,8 @@ function doGet(e) {
 function doPost(e) {
   let req;
   try { req = JSON.parse(e.postData.contents); } catch (err) { return json({ ok: false, error: 'Bad request.' }); }
+  if (req.action === 'lineup') return apiLineup(req);
+  if (req.action === 'seen') return apiSeen(req);
   if (req.action !== 'submit') return json({ ok: false, error: 'Unknown request.' });
 
   const lock = LockService.getScriptLock();
@@ -148,7 +164,10 @@ function doPost(e) {
   try {
     const hit = findPlayer(req.t);
     if (!hit) return json({ ok: false, error: 'This link is not recognized. Use the personal link from your invite email.' });
-    if (new Date() > deadlineDate()) return json({ ok: false, error: 'Card submissions are closed.' });
+    const late = String(config()['late submit'] || '').toLowerCase().split(',').map(s => s.trim());
+    if (new Date() > deadlineDate() && late.indexOf(String(hit.values[COL.email]).toLowerCase()) < 0) {
+      return json({ ok: false, error: 'Card submissions are closed.' });
+    }
     if (SUITS.indexOf(req.suit) < 0) return json({ ok: false, error: 'Pick Elf, Reindeer, or Snowman.' });
 
     const nickname = String(req.nickname || '').replace(/[\u0000-\u001f\u007f]/g, '').trim();
@@ -163,6 +182,12 @@ function doPost(e) {
     const isPng = bytes[0] === -119 && bytes[1] === 80;           // 89 50
     if (!(m[1] === 'jpeg' ? isJpeg : isPng)) return json({ ok: false, error: 'Card image is not valid.' });
 
+    // Smaller copy of the card for game screens, stored in the Art tab.
+    const art = String(req.art || '');
+    if (art && (art.length > ART_MAX_CHARS || !/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/=]+$/.test(art))) {
+      return json({ ok: false, error: 'Card image is not valid.' });
+    }
+
     const r = hit.values, email = String(r[COL.email]);
     const ext = m[1] === 'jpeg' ? 'jpg' : 'png';
     const blob = Utilities.newBlob(bytes, 'image/' + m[1], 'card-' + email.split('@')[0] + '.' + ext);
@@ -176,6 +201,7 @@ function doPost(e) {
     const sh = playersSheet();
     sh.getRange(hit.row, COL.nickname + 1, 1, 2).setValues([["'" + nickname, req.suit]]);
     sh.getRange(hit.row, COL.file + 1, 1, 2).setValues([[file.getId(), now]]);
+    if (art) saveArt(email.toLowerCase(), art);
     return json({ ok: true, submittedAt: now.toISOString() });
   } finally {
     lock.releaseLock();

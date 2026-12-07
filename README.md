@@ -3,7 +3,9 @@
 A Christmas card game for Roy-Hart staff. Players build an Elf, Reindeer, or Snowman card with their own face, then duel coworkers rock-paper-scissors style.
 
 - `index.html`: the card builder, hosted on GitHub Pages.
-- `apps-script/`: the backend, an Apps Script project bound to the game Google Sheet.
+- `play.html`: the game screen (lineups, scouting, collection, leaderboard, results replay). Players open it with the same personal `?t=TOKEN` link as the builder.
+- `apps-script/`: the backend, an Apps Script project bound to the game Google Sheet. `Engine.gs` holds the game rules with no Google calls; `Game.gs` moves data between the Sheet and the engine; `Code.gs` has the menu, the web endpoint, card submission, and invites.
+- `test/`: runs the real backend under Node with stand-ins for Google services. `node test/sim.js` plays full simulated weeks and checks the rules; `node test/server.js` serves `play.html` against a fake game for UI testing.
 
 Staff names, emails, photos, and tokens live only in the Sheet and a restricted Drive folder. Do not commit them here.
 
@@ -19,5 +21,17 @@ Staff names, emails, photos, and tokens live only in the Sheet and a restricted 
 8. Run **4. Send invites**. Rows that already have an "invited at" time are skipped, so you can add staff later and run it again.
 
 Only staff who submit a card are in the game. Resubmitting before the deadline replaces the card.
+
+## Game week
+
+1. After the card deadline, run **Yule Duel > 5. Deal cards and open Day 1**. It deals 15 cards to each player and pairs Day 1 duels. It also installs a check that runs every 5 minutes and plays each day once its 10:00 AM lock passes.
+2. Players open `play.html?t=TOKEN` to set lineups, scout opponents, and watch results.
+3. **Game admin** menu:
+   - **Play current day now**: plays the day early (testing or emergencies).
+   - **Re-run last played day**: restores cards from the snapshot taken before that day and plays it again with the same lineups. Players see the new results as a replay.
+   - **Remove a player**: drops them from the game and leaderboard. Anyone due to face them today faces Santa instead.
+   - **Refresh card art cache**: after fixing a card. To let a player resubmit after the deadline, add their email to `late submit` on the Config tab.
+
+Config: `start date` is Day 1 (each later day locks 24 hours after the one before), plus `days`, `lock time`, `floor`, and `hand per suit`.
 
 After editing `Code.gs`, redeploy to the same deployment so the `/exec` URL stays the same: `clasp push` then `clasp create-deployment -i <deployment ID>` (or **Deploy > Manage deployments > Edit > New version**). `.clasp.json` is gitignored.

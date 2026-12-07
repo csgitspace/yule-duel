@@ -1,0 +1,172 @@
+// Simulates a full game week with fake players against the real backend code and checks
+// the rules hold at every step. Run: node test/sim.js
+const { load, seeded } = require('./gas');
+
+const SUITS = ['elf', 'reindeer', 'snowman'];
+let failures = 0;
+function check(ok, msg) {
+  if (!ok) { failures++; console.log('  FAIL: ' + msg); }
+}
+
+// Builds a game Sheet with fake players. suits: function(i) -> suit.
+function newGame(n, suitFor, seed) {
+  const g = load({ now: new Date('2026-12-11T12:00:00-05:00').getTime() });
+  g.ctx.setup();
+  const sh = g.ss.getSheetByName('Players');
+  const players = [];
+  for (let i = 0; i < n; i++) {
+    const email = 'p' + String(i + 1).padStart(2, '0') + '@royhart.org';
+    const token = (i + 1).toString(16).padStart(32, '0');
+    players.push({ email, token, suit: suitFor(i) });
+    sh.appendRow([email, 'Player ' + (i + 1), 'Nick ' + (i + 1), suitFor(i), token, 'file', new Date(), '', 0, '']);
+  }
+  // One staff member who never submitted: can view, can't play.
+  sh.appendRow(['viewer@royhart.org', 'Viewer', '', '', 'f'.repeat(32), '', '', '', 0, '']);
+  g.ctx.ensureGameColumns();
+  g.rnd = seeded(seed);
+  g.ctx.startGame(g.rnd);
+  g.players = players;
+  return g;
+}
+
+function cardsOf(g) { return g.ctx.loadCards(); }
+
+function runWeek(label, n, suitFor, seed, opts = {}) {
+  console.log(`\n${label}: ${n} players`);
+  const g = newGame(n, suitFor, seed);
+  const rnd = g.rnd;
+  const gc = () => g.ctx.gameConfig();
+  const SANTA = g.get('SANTA');
+
+  // Deal checks
+  const dealt = cardsOf(g);
+  const suitOf = Object.fromEntries(g.players.map(p => [p.email, p.suit]));
+  g.players.forEach(p => {
+    const mine = dealt.filter(c => c.o === p.email);
+    check(mine.length === 15 || n < 2, `${p.email} dealt ${mine.length} cards`);
+    check(!mine.some(c => c.f === p.email), `${p.email} was dealt their own card`);
+    const per = {};
+    mine.forEach(c => { per[suitOf[c.f]] = (per[suitOf[c.f]] || 0) + 1; });
+    const others = s => g.players.filter(x => x.suit === s && x.email !== p.email).length;
+    if (SUITS.every(s => others(s) >= 5)) SUITS.forEach(s => check(per[s] === 5, `${p.email} has ${per[s] || 0} ${s}`));
+    SUITS.forEach(s => {
+      const faces = mine.filter(c => suitOf[c.f] === s).map(c => c.f);
+      if (others(s) >= faces.length) check(new Set(faces).size === faces.length, `${p.email} has duplicate ${s} faces with a big enough pool`);
+    });
+  });
+  const viewer = g.doGet({ action: 'state', t: 'f'.repeat(32) });
+  check(viewer.ok && !viewer.me.playing && viewer.collection.length === 0, 'non-player sees state without a hand');
+
+  const opponents = {};
+  const removeOn = opts.removeOn;
+  let removed = null;
+
+  for (let day = 1; day <= 5; day++) {
+    check(gc().day === day, `current day is ${gc().day}, expected ${day}`);
+    const lock = g.ctx.lockAt(gc(), day).getTime();
+    g.setNow(lock - 3600 * 1000);
+
+    if (removeOn === day) {
+      removed = g.players[0].email;
+      g.ctx.removePlayer(removed);
+      const after = g.ctx.loadMatches().filter(m => m.day === day);
+      check(!after.some(m => m.a === removed || m.b === removed), 'removed player still has matches today');
+    }
+    const live = g.players.filter(p => p.email !== removed);
+
+    // Most players set lineups through the API; the rest are left for the random fill.
+    live.forEach((p, i) => {
+      const st = g.doGet({ action: 'state', t: p.token });
+      check(st.ok && st.phase === 'lineup', `${p.email} state day ${day}`);
+      check(st.matches.length === 3, `${p.email} has ${st.matches.length} duels on day ${day}`);
+      st.matches.forEach(m => check(m.opp === SANTA || m.counts, 'scouting counts missing'));
+      if (rnd() < 0.25) return;
+      const ids = st.collection.map(c => c.id).sort(() => rnd() - 0.5);
+      const lineups = {};
+      st.matches.forEach((m, k) => { lineups[m.id] = ids.slice(k * 3, k * 3 + 3); });
+      const r = g.doPost({ action: 'lineup', t: p.token, day, lineups });
+      check(r.ok, `${p.email} lineup rejected: ${r.error}`);
+      if (i === 0) {
+        const dup = {};
+        st.matches.forEach(m => { dup[m.id] = ids.slice(0, 3); });
+        check(!g.doPost({ action: 'lineup', t: p.token, day, lineups: dup }).ok, 'reusing a card across duels was accepted');
+        const other = live.find(x => x !== p);
+        const theirs = cardsOf(g).find(c => c.o === other.email);
+        check(!g.doPost({ action: 'lineup', t: p.token, day, lineups: { [st.matches[0].id]: [theirs.id] } }).ok, "using someone else's card was accepted");
+        g.doPost({ action: 'lineup', t: p.token, day, lineups });
+      }
+    });
+
+    const before = cardsOf(g);
+    g.setNow(lock + 60 * 1000);
+    check(!g.doPost({ action: 'lineup', t: live[0].token, day, lineups: {} }).ok, 'lineup accepted after lock');
+    g.ctx.tick();
+    g.ctx.tick(); // a second tick must not replay the day
+
+    const after = cardsOf(g);
+    const today = g.ctx.loadMatches().filter(m => m.day === day);
+    let santaWin = 0, santaLoss = 0;
+    const usedBy = {};
+    today.forEach(m => {
+      if (!m.res || m.res.void) return;
+      check(m.a !== m.b, 'player paired with themselves');
+      [m.a, m.b].forEach(x => { if (x !== SANTA) (opponents[x] = opponents[x] || []).push(m.a === x ? m.b : m.a); });
+      m.res.la.forEach(id => { const k = m.a + id; check(!usedBy[k], `${m.a} used ${id} twice on day ${day}`); usedBy[k] = 1; });
+      if (m.b !== SANTA) m.res.lb.forEach(id => { const k = m.b + id; check(!usedBy[k], `${m.b} used ${id} twice on day ${day}`); usedBy[k] = 1; });
+      m.res.slots.forEach(s => {
+        const sa = suitOf[s.fa], sb = suitOf[s.fb];
+        const expect = sa === sb ? 'tie' : ({ elf: 'reindeer', reindeer: 'snowman', snowman: 'elf' })[sa] === sb ? 'a' : 'b';
+        check(s.w === expect, `slot ${s.fa} vs ${s.fb} gave ${s.w}`);
+        if (m.b === SANTA && s.moved) { if (s.w === 'a') santaWin++; else santaLoss++; }
+        if (s.w === 'tie') check(!s.moved, 'a tie moved a card');
+      });
+      const submittedA = m.la;
+      if (submittedA.length === 3) check(JSON.stringify(submittedA) === JSON.stringify(m.res.la), `${m.a} lineup not honored`);
+    });
+    const ownedBefore = before.filter(c => c.o).length;
+    const ownedAfter = after.filter(c => c.o).length;
+    check(ownedAfter === ownedBefore + santaWin - santaLoss, `card total ${ownedBefore} -> ${ownedAfter} with santa +${santaWin} -${santaLoss}`);
+    live.forEach(p => {
+      const n2 = after.filter(c => c.o === p.email).length;
+      check(n2 >= 9, `${p.email} fell below the floor with ${n2}`);
+    });
+    check(g.ss.getSheetByName('Snapshot D' + day), 'no snapshot saved');
+
+    // Replay data and seen tracking
+    const st = g.doGet({ action: 'state', t: live[0].token });
+    const res = st.results.find(r => r.day === day);
+    check(res && res.duels.length === 3, `${live[0].email} should have 3 duels to replay for day ${day}`);
+    g.doPost({ action: 'seen', t: live[0].token, day });
+    check(g.doGet({ action: 'state', t: live[0].token }).me.seen === day, 'seen day not saved');
+  }
+
+  check(gc().day === 6, 'game did not reach the final phase');
+  const fin = g.doGet({ action: 'state', t: g.players[1].token });
+  check(fin.phase === 'final' && fin.leaderboard.top.length > 0, 'final leaderboard missing');
+  if (removed) check(!fin.leaderboard.top.some(r => r.email === removed), 'removed player is on the leaderboard');
+
+  // Re-run the last day: cards go back to the snapshot and replay; totals still balance.
+  const preRerun = cardsOf(g).filter(c => c.o).length;
+  g.ctx.playDay(5, true, rnd);
+  const snap = g.ctx.loadSnapshot(5).filter(c => c.o).length;
+  check(Math.abs(cardsOf(g).filter(c => c.o).length - snap) <= 15, 'rerun card total off');
+  check(g.doGet({ action: 'state', t: g.players[1].token }).me.seen <= 4, 'rerun did not reset seen day');
+  check(gc().day === 6, 'rerun changed current day');
+
+  // Repeat opponents across the week
+  const repeats = Object.values(opponents).reduce((s, list) => s + (list.filter(x => x !== SANTA).length - new Set(list.filter(x => x !== SANTA)).size), 0);
+  const top = fin.leaderboard.top.slice(0, 3).map(r => `${r.email.slice(0, 3)} ${r.count}`).join(', ');
+  console.log(`  week done. repeat pairings: ${repeats}. top 3: ${top}. card total before rerun ${preRerun}`);
+  return g;
+}
+
+const mixed = i => SUITS[(i * 7 + (i % 4)) % 3];
+runWeek('Odd count with Santa', 23, mixed, 1);
+runWeek('Even count, player removed on day 3', 30, mixed, 2, { removeOn: 3 });
+runWeek('Lopsided: no snowmen', 12, i => (i % 3 ? 'elf' : 'reindeer'), 3);
+runWeek('Tiny game', 3, i => SUITS[i], 4);
+runWeek('Two players', 2, i => SUITS[i], 5);
+runWeek('Large', 120, mixed, 6);
+
+console.log(failures ? `\n${failures} check(s) FAILED` : '\nAll checks passed.');
+process.exit(failures ? 1 : 0);

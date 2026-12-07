@@ -173,13 +173,20 @@ c.onpointermove=e=>{if(!drag)return;const k=750/c.clientWidth;ox+=(e.clientX-dra
 c.onpointerup=c.onpointercancel=()=>drag=null;
 $('save').onclick=()=>{draw();const a=document.createElement('a');a.download='my-card-'+suit+'.png';a.href=c.toDataURL('image/png');a.click()};
 
+// Small copy of the card for game screens; must fit in one Sheet cell.
+function gameArt(){
+ const t=document.createElement('canvas');t.width=270;t.height=378;t.getContext('2d').drawImage(c,0,0,270,378);
+ for(let q=.85;q>.3;q-=.1){const u=t.toDataURL('image/jpeg',q);if(u.length<44000)return u}
+ return '';
+}
+
 // Sent as text/plain so the browser skips the CORS preflight Apps Script can't answer.
 $('submit').onclick=async()=>{
  draw();busy=true;refresh();say('Sending your card…');
  try{
   const image=c.toDataURL('image/jpeg',0.9);
   const r=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
-   body:JSON.stringify({action:'submit',t:token,suit,nickname:$('nick').value.trim(),image})});
+   body:JSON.stringify({action:'submit',t:token,suit,nickname:$('nick').value.trim(),image,art:gameArt()})});
   const d=await r.json();
   if(!d.ok)throw new Error(d.error||'Something went wrong.');
   me.submittedAt=d.submittedAt;me.card=image;showWho();

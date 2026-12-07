@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Roy-Hart Yule Duel</title>
+<style>
+*{box-sizing:border-box}
+:root{--p:#63419A;--d:#4A2F78;--l:#AC9AC9;--t:#F3F0F8;--g:#636263;--elf:#1f6b45;--reindeer:#8a2f2f;--snowman:#2b5f8f;--gold:#f6d36b;--red:#b3122a}
+body{margin:0;background:var(--t);color:var(--d);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;padding:16px 14px 140px}
+main{max-width:860px;margin:auto}
+h1{margin:2px 0 0;font-size:26px}h2{margin:0 0 10px;font-size:19px}
+.eye{font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--g)}
+.box{background:#fff;border-radius:14px;box-shadow:0 8px 24px rgba(99,65,154,.13);padding:16px;margin:0 0 16px}
+button{font:inherit;font-weight:600;border:2px solid var(--p);background:#fff;color:var(--p);border-radius:99px;padding:9px 16px;cursor:pointer}
+button.main{background:var(--p);color:#fff}
+button:disabled{opacity:.45;cursor:default}
+.muted{color:var(--g);font-size:14px}
+.err{color:#b3261e}
+header{display:flex;align-items:center;gap:14px;margin-bottom:14px}
+header .who{flex:1;min-width:0}
+header .stats{font-size:14px;color:var(--g)}
+.tabs{display:flex;gap:6px;margin:0 0 14px;flex-wrap:wrap}
+.tabs button{border-color:var(--l);color:var(--d);font-size:14px;padding:7px 12px}
+.tabs button.on{background:var(--p);border-color:var(--p);color:#fff}
+.rules{display:flex;gap:6px;flex-wrap:wrap;font-size:13px;margin:8px 0 0}
+.rules span{background:var(--t);border-radius:99px;padding:4px 10px}
+
+/* Cards: game art when loaded, a suit-colored placeholder until then */
+.card{position:relative;aspect-ratio:5/7;border-radius:8px;overflow:hidden;background:var(--l);color:#fff;flex:none;box-shadow:0 2px 6px rgba(0,0,0,.18)}
+.card img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.card .ph{position:absolute;inset:auto 4px 6px;text-align:center;font-size:11px;font-weight:700;line-height:1.2}
+.card img~.ph{display:none}
+.card.s-elf{background:var(--elf)}.card.s-reindeer{background:var(--reindeer)}.card.s-snowman{background:var(--snowman)}
+.card.santa{background:var(--red);display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:700}
+.card.santa .emoji{font-size:2.2em;line-height:1.1}
+.card .badge{position:absolute;top:3px;left:3px;background:rgba(255,255,255,.92);border-radius:99px;font-size:12px;line-height:1;padding:3px 4px}
+.card .tag{position:absolute;inset:auto 0 0;background:rgba(74,47,120,.88);color:#fff;font-size:11px;font-weight:700;text-align:center;padding:3px 0}
+.card.xs{width:38px}.card.s{width:64px}.card.m{width:84px}.card.l{width:130px}
+.card.xs .ph,.card.s .ph{display:none}
+
+.duel{border:2px solid var(--t);border-radius:12px;padding:12px;margin:0 0 12px}
+.duel .top{display:flex;gap:12px;align-items:center;margin-bottom:10px}
+.duel .opp{min-width:0;flex:1}
+.duel .opp b{display:block;font-size:16px}
+.duel .opp small{color:var(--g);word-break:break-all}
+.scout{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.scout span{font-size:13px;border-radius:99px;padding:3px 9px;color:#fff;font-weight:600}
+.slots{display:flex;gap:8px}
+.slot{width:84px;aspect-ratio:5/7;border:2px dashed var(--l);border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--l);font-size:26px;cursor:pointer;background:#fff;padding:0;flex:none}
+.slot.on{border:3px solid var(--p);color:var(--p);background:var(--t)}
+.slot .card{width:100%;box-shadow:none}
+.hand{display:flex;flex-wrap:wrap;gap:8px}
+.hand .card{cursor:pointer;transition:transform .12s}
+.hand .card:hover{transform:translateY(-3px)}
+.hand .card.used{opacity:.45}
+.savebar{position:fixed;left:0;right:0;bottom:0;background:#fff;box-shadow:0 -6px 20px rgba(99,65,154,.15);padding:10px 14px;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;z-index:5}
+.savebar[hidden]{display:none}
+.group{margin:0 0 14px}
+.group h3{margin:0 0 8px;font-size:15px}
+
+.lb{list-style:none;margin:0;padding:0}
+.lb li{display:flex;align-items:center;gap:10px;padding:7px 6px;border-radius:10px}
+.lb li.me{background:var(--t);outline:2px solid var(--l)}
+.lb .rk{width:34px;text-align:right;font-weight:800;font-size:17px}
+.lb .nm{flex:1;min-width:0}
+.lb .nm b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lb .nm small{color:var(--g);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lb .ct{font-weight:800;font-size:18px;text-align:right}
+.lb .ct small{display:block;font-size:11px;font-weight:500;color:var(--g)}
+.lb .gap{justify-content:center;color:var(--g)}
+.banner{background:linear-gradient(135deg,var(--red),#7a0c1d);color:#fff;text-align:center}
+.banner .eye{color:var(--gold)}
+
+/* Results replay */
+#rp{position:fixed;inset:0;z-index:10;background:radial-gradient(circle at 50% 30%,#3a2163,#150b28 70%);color:#fff;display:flex;flex-direction:column;overflow:hidden}
+#rp[hidden]{display:none}
+#rp::before{content:"";position:absolute;inset:0;background-image:radial-gradient(2px 2px at 20px 30px,#fff8,transparent),radial-gradient(2px 2px at 90px 120px,#fff6,transparent),radial-gradient(1.5px 1.5px at 160px 60px,#fff7,transparent);background-size:200px 160px;animation:snow 12s linear infinite;pointer-events:none}
+@keyframes snow{to{background-position:0 160px}}
+#rp .bar{display:flex;gap:8px;justify-content:space-between;padding:12px;position:relative}
+#rp .bar button{border-color:#fff6;color:#fff;background:transparent;padding:7px 14px}
+#rp .stage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:10px 14px 30px;position:relative;text-align:center}
+#rp .big{font-size:34px;font-weight:900;letter-spacing:.02em}
+#rp .gold{color:var(--gold)}
+.vs{display:flex;align-items:center;gap:18px}
+.vs .side{display:flex;flex-direction:column;align-items:center;gap:8px;max-width:140px}
+.vs .side b{font-size:15px;word-break:break-word}
+.vs .side small{opacity:.7;font-size:11px;word-break:break-all}
+.vs .mid{font-size:54px;font-weight:900;font-style:italic;color:var(--gold);text-shadow:0 0 18px #f6d36b88,3px 3px 0 var(--red)}
+.inL{animation:inL .5s cubic-bezier(.2,.9,.3,1.2) both}
+.inR{animation:inR .5s cubic-bezier(.2,.9,.3,1.2) both}
+.pop{animation:pop .45s .4s cubic-bezier(.2,.9,.3,1.4) both}
+@keyframes inL{from{transform:translateX(-140%) rotate(-14deg);opacity:0}}
+@keyframes inR{from{transform:translateX(140%) rotate(14deg);opacity:0}}
+@keyframes pop{from{transform:scale(3.5);opacity:0}}
+.board{display:flex;flex-direction:column;gap:10px;width:100%;max-width:420px}
+.face{display:grid;grid-template-columns:1fr 120px 1fr;align-items:center;justify-items:center}
+.face .res{font-weight:900;font-size:15px;min-height:40px;display:flex;flex-direction:column;justify-content:center}
+.face .res small{font-weight:500;font-size:11px;opacity:.8}
+.flip{width:76px;aspect-ratio:5/7;perspective:600px}
+.flip .in{position:relative;width:100%;height:100%;transition:transform .5s;transform-style:preserve-3d}
+.flip.open .in{transform:rotateY(180deg)}
+.flip .bk,.flip .fr{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.flip .fr{transform:rotateY(180deg)}
+.flip .fr .card{width:100%}
+.flip .bk{border-radius:8px;background:repeating-linear-gradient(45deg,var(--p) 0 8px,var(--d) 8px 16px);border:3px solid #fff;display:flex;align-items:center;justify-content:center;font-size:24px}
+.flip.win .fr .card{box-shadow:0 0 0 3px var(--gold),0 0 22px var(--gold)}
+.flip.lose .fr .card{filter:grayscale(.75) brightness(.65)}
+.flip.toR{animation:toR .7s .5s ease-in forwards}.flip.toL{animation:toL .7s .5s ease-in forwards}
+@keyframes toR{to{transform:translateX(160px) scale(.6);opacity:0}}
+@keyframes toL{to{transform:translateX(-160px) scale(.6);opacity:0}}
+.score{font-size:46px;font-weight:900}
+@media (max-width:420px){.face{grid-template-columns:1fr 92px 1fr}.flip{width:66px}.vs{gap:8px}.vs .side{max-width:118px}.vs .mid{font-size:36px}.card.l{width:100px}}
+</style>
+</head>
+<body>
+<main id="app"><div class="box muted">Loading your game…</div></main>
+<div class="savebar" id="savebar" hidden>
+  <span class="muted" id="savemsg"></span>
+  <button id="auto">Auto-fill</button>
+  <button id="save" class="main">Save lineup</button>
+</div>
+<div id="rp" hidden>
+  <div class="bar"><button id="rpSound"></button><span><button id="rpNext">Next ▸</button> <button id="rpSkip">Skip</button></span></div>
+  <div class="stage" id="stage"></div>
+</div>
+<script>
+const API_URL='https://script.google.com/macros/s/AKfycbyseKUGcwBWwynD0c49wzbQMF5wUwa_PVU0NNfHSrEEELpFftPfFMWDINP-p9nwtW4nDQ/exec';
+const token=new URLSearchParams(location.search).get('t')||'';
+const SANTA='SANTA',SUITS=['elf','reindeer','snowman'];
+const ICON={elf:'🧝',reindeer:'🦌',snowman:'⛄'},NAME={elf:'Elf',reindeer:'Reindeer',snowman:'Snowman'};
+const $=id=>document.getElementById(id);
+let S=null,tab='',picks={},active=null,dirty=false,pollTimer=null;
+
+function h(t,a,...kids){
+ const e=document.createElement(t);
+ for(const[n,v]of Object.entries(a||{})){if(n==='class')e.className=v;else if(n.startsWith('on'))e[n]=v;else if(v!=null&&v!==false)e.setAttribute(n,v)}
+ kids.flat().forEach(k=>{if(k!=null&&k!==false)e.append(k.nodeType?k:String(k))});
+ return e;
+}
+const fmt=iso=>new Date(iso).toLocaleString('en-US',{timeZone:'America/New_York',weekday:'long',month:'long',day:'numeric',hour:'numeric',minute:'2-digit'});
+function until(iso){const m=Math.max(0,Math.round((new Date(iso)-Date.now())/60000));return m>=1440?Math.floor(m/1440)+'d '+Math.floor(m%1440/60)+'h':m>=60?Math.floor(m/60)+'h '+m%60+'m':m+'m'}
+
+async function api(params){
+ const r=await fetch(API_URL+'?'+new URLSearchParams({...params,t:token}));
+ const d=await r.json();if(!d.ok)throw new Error(d.error||'Something went wrong.');return d;
+}
+async function post(body){
+ const r=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...body,t:token})});
+ const d=await r.json();if(!d.ok)throw new Error(d.error||'Something went wrong.');return d;
+}
+
+// ---------- Card art: fetched in batches, kept for the session ----------
+const art=new Map(),waiting=new Map();let artTimer=null;
+try{const saved=JSON.parse(sessionStorage.getItem('yd-art')||'{}');Object.entries(saved).forEach(([k,v])=>art.set(k,v))}catch(e){}
+function wantArt(email,el){
+ if(!waiting.has(email))waiting.set(email,[]);waiting.get(email).push(el);
+ clearTimeout(artTimer);artTimer=setTimeout(fetchArt,30);
+}
+async function fetchArt(){
+ const emails=[...waiting.keys()].filter(e=>!art.has(e));
+ for(let i=0;i<emails.length;i+=20){
+  const batch=emails.slice(i,i+20);
+  api({action:'art',e:batch.join(',')}).then(d=>{
+   batch.forEach(e=>{
+    const src=d.art[e];if(!src)return;art.set(e,src);
+    (waiting.get(e)||[]).forEach(el=>{if(!el.querySelector('img'))el.prepend(h('img',{src,alt:''}))});
+    waiting.delete(e);
+   });
+   try{sessionStorage.setItem('yd-art',JSON.stringify(Object.fromEntries(art)))}catch(e){}
+  }).catch(()=>{});
+ }
+}
+function card(email,size,extra){
+ if(email===SANTA)return h('div',{class:'card santa '+size},h('span',{class:'emoji'},'🎅'),size==='xs'||size==='s'?null:'Santa');
+ const f=S.faces[email]||{n:'?',s:''};
+ const el=h('div',{class:`card ${size} s-${f.s}`,title:f.n},h('span',{class:'ph'},f.n),extra);
+ if(art.has(email))el.prepend(h('img',{src:art.get(email),alt:f.n}));else wantArt(email,el);
+ return el;
+}
+const nick=e=>e===SANTA?'Santa':(S.faces[e]||{}).n||e;
+
+// ---------- Load and render ----------
+async function load(){
+ try{S=await api({action:'state'})}
+ catch(err){$('app').replaceChildren(h('div',{class:'box err'},err instanceof TypeError?'Could not reach the game. Check your connection and reload.':err.message));return}
+ picks={};S.matches.forEach(m=>picks[m.id]=m.lineup.slice());dirty=false;active=null;
+ if(!tab)tab=S.phase==='lineup'&&S.me.playing?'lineup':'board';
+ render();
+ const unseen=S.results.filter(r=>r.day>S.me.seen);
+ if(unseen.length)replay(unseen,true);
+ schedulePoll();
+}
+function schedulePoll(){
+ clearTimeout(pollTimer);
+ if(S.phase==='lineup'&&new Date(S.lockAt)<=Date.now())pollTimer=setTimeout(load,60000);
+ else if(S.phase==='lineup')pollTimer=setTimeout(()=>{render();schedulePoll()},Math.min(60000,new Date(S.lockAt)-Date.now()+500));
+}
+
+function render(){
+ const app=$('app');app.replaceChildren();
+ const me=S.me;
+ app.append(h('header',{},
+  me.playing?card(me.email,'s'):null,
+  h('div',{class:'who'},h('div',{class:'eye'},'Roy-Hart Yule Duel'),h('h1',{},me.nickname||'Welcome'),
+   h('div',{class:'stats'},me.playing&&S.phase!=='before'?`Rank #${me.rank} of ${S.leaderboard.total} · ${me.count} cards`:S.phase==='final'?'Game over':'')),
+  S.results.length?h('button',{onclick:()=>replay(S.results.slice(-1),false)},'▶ Watch Day '+S.results[S.results.length-1].day):null));
+
+ if(S.phase==='final')app.append(winnerBanner());
+ if(S.phase==='before'){
+  app.append(h('div',{class:'box'},h('h2',{},me.playing?'You’re in! 🎄':'Welcome to Yule Duel'),
+   h('p',{},me.playing?'Cards are dealt Friday, December 11. You’ll get 15 cards featuring your coworkers: 5 Elves, 5 Reindeer, and 5 Snowmen.':'You don’t have a card in this year’s game, but you can follow the leaderboard once play starts.'),
+   h('p',{class:'muted'},'Day 1 lineups lock '+fmt(S.firstLock)+'.'),rules()));
+  $('savebar').hidden=true;return;
+ }
+ const tabs=[];
+ if(S.phase==='lineup'&&me.playing)tabs.push(['lineup','Today’s duels']);
+ if(me.playing)tabs.push(['cards','My cards ('+S.collection.length+')']);
+ tabs.push(['board','Leaderboard']);
+ if(!tabs.some(t=>t[0]===tab))tab=tabs[0][0];
+ app.append(h('div',{class:'tabs'},tabs.map(([k,l])=>h('button',{class:tab===k?'on':'',onclick:()=>{tab=k;render()}},l))));
+ app.append(tab==='lineup'?lineupView():tab==='cards'?cardsView():boardView());
+ $('savebar').hidden=tab!=='lineup'||locked();
+ updateSave();
+}
+const rules=()=>h('div',{class:'rules'},h('span',{},'🧝 Elf beats 🦌 Reindeer'),h('span',{},'🦌 Reindeer beats ⛄ Snowman'),h('span',{},'⛄ Snowman beats 🧝 Elf'));
+const locked=()=>S.phase!=='lineup'||new Date(S.lockAt)<=Date.now();
+
+function winnerBanner(){
+ const w=S.leaderboard.top[0];if(!w)return null;
+ return h('div',{class:'box banner'},h('div',{class:'eye'},'★ Yule Duel Champion ★'),
+  h('div',{style:'display:flex;justify-content:center;margin:10px 0'},card(w.email,'l')),
+  h('h2',{style:'margin:4px 0'},nick(w.email)),h('div',{},w.email+' · '+w.count+' cards'));
+}
+
+// ---------- Lineup ----------
+function lineupView(){
+ const wrap=h('div',{});
+ if(locked()){
+  wrap.append(h('div',{class:'box'},h('h2',{},'Lineups are locked 🔒'),h('p',{},'Day '+S.day+' duels are being played. Results usually appear within a few minutes of 10:00 AM. This page checks again every minute.')));
+  return wrap;
+ }
+ wrap.append(h('div',{class:'box'},h('div',{class:'eye'},'Day '+S.day+' of '+S.days),
+  h('h2',{style:'margin-top:4px'},'Pick 3 cards for each duel'),
+  h('div',{class:'muted'},'Locks '+fmt(S.lockAt)+' (in '+until(S.lockAt)+'). Each card plays once a day. Any empty slots are filled at random when lineups lock.'),rules()));
+ const used=usedMap();
+ const box=h('div',{class:'box'});
+ S.matches.forEach((m,mi)=>box.append(duelPanel(m,mi)));
+ wrap.append(box);
+ const hand=h('div',{class:'hand'});
+ sortCards(S.collection).forEach(c=>{
+  const f=S.faces[c.f]||{};const u=used[c.id];
+  const el=card(c.f,'m',[h('span',{class:'badge'},ICON[f.s]||''),u!=null?h('span',{class:'tag'},'Duel '+(u+1)):null]);
+  if(u!=null)el.classList.add('used');
+  el.onclick=()=>u!=null?unpick(c.id):place(c.id);
+  hand.append(el);
+ });
+ wrap.append(h('div',{class:'box'},h('h2',{},'Your hand'),h('p',{class:'muted',style:'margin-top:-4px'},'Tap a card to put it in the highlighted slot. Tap a used card to take it back.'),hand));
+ return wrap;
+}
+function duelPanel(m,mi){
+ const santa=m.opp===SANTA;
+ const scout=santa?h('div',{class:'muted'},'Random house hand. Beat a Santa card to win a copy. Lose, and Santa keeps your card.')
+  :h('div',{class:'scout'},SUITS.map(s=>h('span',{style:'background:var(--'+s+')'},ICON[s]+' '+m.counts[s])));
+ const slots=h('div',{class:'slots'});
+ for(let i=0;i<3;i++){
+  const id=(picks[m.id]||[])[i];const on=active&&active.m===m.id&&active.i===i;
+  const c=id&&S.collection.find(x=>x.id===id);
+  const b=h('button',{class:'slot'+(on?' on':''),'aria-label':'Duel '+(mi+1)+' slot '+(i+1),onclick:()=>{if(id){unpick(id);active={m:m.id,i}}else active={m:m.id,i};render()}},
+   c?card(c.f,'m',h('span',{class:'badge'},ICON[(S.faces[c.f]||{}).s]||'')):'+');
+  slots.append(b);
+ }
+ return h('div',{class:'duel'},h('div',{class:'top'},card(m.opp,'s'),
+  h('div',{class:'opp'},h('div',{class:'eye'},'Duel '+(mi+1)+(santa?'':' · their hand')),h('b',{},nick(m.opp)),santa?null:h('small',{},m.opp),scout)),slots);
+}
+function sortCards(list){
+ const o={elf:0,reindeer:1,snowman:2};
+ return list.slice().sort((a,b)=>{const fa=S.faces[a.f]||{},fb=S.faces[b.f]||{};return(o[fa.s]-o[fb.s])||String(fa.n).localeCompare(fb.n)});
+}
+function usedMap(){const u={};S.matches.forEach((m,mi)=>(picks[m.id]||[]).forEach(id=>{if(id)u[id]=mi}));return u}
+function nextEmpty(){for(const m of S.matches){const p=picks[m.id]||[];for(let i=0;i<3;i++)if(!p[i])return{m:m.id,i}}return null}
+function place(id){
+ if(!active||(picks[active.m]||[])[active.i])active=nextEmpty();
+ if(!active)return;
+ const p=picks[active.m]=picks[active.m]||[];p[active.i]=id;
+ dirty=true;active=nextEmpty();render();
+}
+function unpick(id){S.matches.forEach(m=>{const p=picks[m.id]||[];const i=p.indexOf(id);if(i>=0){p[i]=undefined;active={m:m.id,i}}});dirty=true;render()}
+function updateSave(){
+ const n=S.matches.reduce((s,m)=>s+(picks[m.id]||[]).filter(Boolean).length,0);
+ $('savemsg').textContent=dirty?`Unsaved changes · ${n} of 9 picked`:n?`Saved · ${n} of 9 picked`:'No cards picked yet';
+ $('save').disabled=!dirty;
+}
+$('auto').onclick=()=>{
+ const used=new Set(Object.keys(usedMap()));
+ const spare=S.collection.map(c=>c.id).filter(id=>!used.has(id)).sort(()=>Math.random()-.5);
+ S.matches.forEach(m=>{const p=picks[m.id]=picks[m.id]||[];for(let i=0;i<3;i++)if(!p[i]&&spare.length)p[i]=spare.pop()});
+ dirty=true;active=null;render();
+};
+$('save').onclick=async()=>{
+ $('save').disabled=true;$('savemsg').textContent='Saving…';
+ const lineups={};S.matches.forEach(m=>lineups[m.id]=(picks[m.id]||[]).filter(Boolean));
+ try{await post({action:'lineup',day:S.day,lineups});S.matches.forEach(m=>m.lineup=lineups[m.id]);dirty=false;updateSave()}
+ catch(err){$('savemsg').textContent=err instanceof TypeError?'Could not save. Check your connection.':err.message;$('save').disabled=false}
+};
+addEventListener('beforeunload',e=>{if(dirty&&!locked()){e.preventDefault();e.returnValue=''}});
+
+// ---------- Collection and leaderboard ----------
+function cardsView(){
+ const wrap=h('div',{class:'box'});
+ const by={elf:[],reindeer:[],snowman:[]};
+ S.collection.forEach(c=>{const s=(S.faces[c.f]||{}).s;if(by[s])by[s].push(c)});
+ const staff=new Set(S.collection.map(c=>c.f)).size;
+ wrap.append(h('p',{class:'muted',style:'margin-top:0'},S.collection.length+' cards featuring '+staff+' different staff members.'));
+ SUITS.forEach(s=>{
+  if(!by[s].length)return;
+  wrap.append(h('div',{class:'group'},h('h3',{},ICON[s]+' '+NAME[s]+' ('+by[s].length+')'),
+   h('div',{class:'hand'},sortCards(by[s]).map(c=>card(c.f,'m',c.day&&c.day===S.day-1?h('span',{class:'tag'},'New'):null)))));
+ });
+ return wrap;
+}
+function boardView(){
+ const lb=S.leaderboard;
+ const wrap=h('div',{class:'box'},h('h2',{},S.phase==='final'?'Final standings':'Leaderboard'),
+  h('p',{class:'muted',style:'margin-top:-4px'},lb.total+' players. Ranked by cards held, then different staff collected, then duel wins. Updates at 10:00 AM each day.'));
+ const ul=h('ul',{class:'lb'});
+ const row=r=>h('li',{class:r.email===S.me.email?'me':''},h('span',{class:'rk'},r.rank),card(r.email,'xs'),
+  h('span',{class:'nm'},h('b',{},nick(r.email)),h('small',{},r.email)),h('span',{class:'ct'},r.count,h('small',{},r.faces+' staff')));
+ lb.top.forEach(r=>ul.append(row(r)));
+ if(lb.me&&!lb.top.some(r=>r.email===lb.me.email))ul.append(h('li',{class:'gap'},'⋯'),row(lb.me));
+ if(!lb.top.length)ul.append(h('li',{class:'muted'},'Standings appear after Day 1.'));
+ wrap.append(ul);return wrap;
+}
+
+// ---------- Sound: short synthesized effects, off until a tap allows audio ----------
+let ac=null,sound=(()=>{try{return localStorage.getItem('yd-sound')!=='off'}catch(e){return true}})();
+function tone(f,d,type,vol,to){
+ if(!sound)return;
+ try{
+  ac=ac||new(window.AudioContext||window.webkitAudioContext)();
+  const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;
+  o.type=type||'triangle';o.frequency.setValueAtTime(f,t);if(to)o.frequency.exponentialRampToValueAtTime(to,t+d);
+  g.gain.setValueAtTime(vol||.12,t);g.gain.exponentialRampToValueAtTime(.001,t+d);
+  o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d);
+ }catch(e){}
+}
+const sfx={
+ vs(){tone(90,.45,'sawtooth',.1,420);setTimeout(()=>tone(880,.25,'square',.06),380)},
+ flip(){tone(700,.07,'square',.05)},
+ win(){[523,659,784,1047].forEach((f,i)=>setTimeout(()=>tone(f,.22),i*80))},
+ lose(){tone(260,.45,'sawtooth',.08,120)},
+ tie(){tone(440,.18);setTimeout(()=>tone(440,.18),160)},
+ jingle(){[659,659,659,0,659,659,659,0,659,784,523,587,659].forEach((f,i)=>f&&setTimeout(()=>tone(f,.16,'triangle',.09),i*130))},
+};
+function soundLabel(){$('rpSound').textContent=sound?'🔊 Sound on':'🔈 Sound off'}
+$('rpSound').onclick=()=>{sound=!sound;try{localStorage.setItem('yd-sound',sound?'on':'off')}catch(e){}soundLabel()};
+
+// ---------- Results replay ----------
+let steps=[],si=0,rpTimer=null,rpDays=[],rpMark=false;
+function replay(days,mark){
+ rpDays=days;rpMark=mark;soundLabel();
+ steps=[];
+ days.forEach(d=>{
+  steps.push(()=>{stage(h('div',{class:'eye',style:'color:var(--gold)'},'Results are in'),h('div',{class:'big'},'Day '+d.day),
+   h('div',{},d.duels.length+' duels'),h('button',{class:'main',onclick:next},'▶ Play'));return Infinity});
+  d.duels.forEach((duel,k)=>{
+   steps.push(()=>splash(duel,k,d.duels.length));
+   steps.push(()=>board(duel));
+   duel.slots.forEach((s,i)=>steps.push(()=>reveal(duel,i)));
+   steps.push(()=>summary(duel));
+  });
+ });
+ steps.push(()=>{
+  const gained=days.reduce((n,d)=>n+d.duels.reduce((m,x)=>m+x.slots.filter(s=>s.w==='me'&&s.moved).length,0),0);
+  const lost=days.reduce((n,d)=>n+d.duels.reduce((m,x)=>m+x.slots.filter(s=>s.w==='them'&&s.moved).length,0),0);
+  stage(h('div',{class:'big'},'That’s a wrap! 🎄'),h('div',{},'+'+gained+' cards won, −'+lost+' cards lost'),
+   h('div',{class:'gold'},'You now hold '+S.me.count+' cards · Rank #'+S.me.rank),
+   h('div',{style:'display:flex;gap:10px'},h('button',{onclick:()=>replay(rpDays,rpMark)},'↺ Replay'),h('button',{class:'main',onclick:finish},'See leaderboard')));
+  return Infinity;
+ });
+ si=0;$('rp').hidden=false;document.body.style.overflow='hidden';next();
+}
+function next(){clearTimeout(rpTimer);if(si>=steps.length)return finish();const wait=steps[si++]();$('rpNext').hidden=wait===Infinity;if(wait!==Infinity)rpTimer=setTimeout(next,wait)}
+$('rpNext').onclick=next;$('rpSkip').onclick=finish;
+function finish(){
+ clearTimeout(rpTimer);$('rp').hidden=true;document.body.style.overflow='';
+ if(rpMark){const day=Math.max(...rpDays.map(d=>d.day));S.me.seen=day;post({action:'seen',day}).catch(()=>{});rpMark=false}
+ tab='board';render();
+}
+function stage(...kids){$('stage').replaceChildren(...kids)}
+function sideEl(email,cls,label){return h('div',{class:'side '+cls},card(email,'l'),h('b',{},label||nick(email)),email===SANTA?null:h('small',{},email))}
+function splash(duel,k,n){
+ sfx.vs();
+ stage(h('div',{class:'eye',style:'color:var(--gold)'},'Duel '+(k+1)+' of '+n),
+  h('div',{class:'vs'},sideEl(S.me.email,'inL','You'),h('div',{class:'mid pop'},'VS'),sideEl(duel.opp,'inR')));
+ return 2300;
+}
+let faces=[];
+function board(duel){
+ faces=duel.slots.map(s=>{
+  const mk=e=>h('div',{class:'flip'},h('div',{class:'in'},h('div',{class:'bk'},'❄'),h('div',{class:'fr'},card(e,'m'))));
+  const row={me:mk(s.mine),them:mk(s.theirs),res:h('div',{class:'res'})};
+  row.el=h('div',{class:'face'},row.me,row.res,row.them);return row;
+ });
+ stage(h('div',{class:'vs',style:'gap:10px'},h('b',{},'You'),h('span',{class:'gold'},'vs'),h('b',{},nick(duel.opp))),h('div',{class:'board'},faces.map(f=>f.el)));
+ return 700;
+}
+function reveal(duel,i){
+ const s=duel.slots[i],f=faces[i];
+ f.me.classList.add('open');f.them.classList.add('open');sfx.flip();
+ setTimeout(()=>{
+  const sm=(S.faces[s.mine]||{}).s,st=(S.faces[s.theirs]||{}).s;
+  if(s.w==='tie'){f.res.replaceChildren('TIE',h('small',{},'Same suit'));sfx.tie();return}
+  const meWon=s.w==='me';
+  (meWon?f.me:f.them).classList.add('win');(meWon?f.them:f.me).classList.add('lose');
+  const why=(meWon?NAME[sm]:NAME[st])+' beats '+(meWon?NAME[st]||'':NAME[sm]||'');
+  if(meWon){
+   f.res.replaceChildren(h('span',{class:'gold'},'WIN'),h('small',{},why),h('small',{},s.moved?(duel.opp===SANTA?'+1 copy from Santa':'Card taken!'):'They’re at 9, card stays'));
+   if(s.moved)f.them.classList.add('toL');sfx.win();
+  }else{
+   f.res.replaceChildren('LOSS',h('small',{},why),h('small',{},s.moved?'Card lost':'You’re at 9, card stays'));
+   if(s.moved)f.me.classList.add('toR');sfx.lose();
+  }
+ },450);
+ return 1500;
+}
+function summary(duel){
+ const t=duel.won>duel.lost?'You win the duel!':duel.won<duel.lost?nick(duel.opp)+' wins the duel':'It’s a draw';
+ if(duel.won>duel.lost)sfx.jingle();
+ stage(h('div',{class:'score'},duel.won+' – '+duel.lost),h('div',{class:'big',style:'font-size:24px'},t),
+  h('div',{class:'vs'},card(S.me.email,'s'),h('span',{class:'gold'},'vs'),card(duel.opp,'s')));
+ return 2200;
+}
+
+if(!token)$('app').replaceChildren(h('div',{class:'box err'},'Open this page from the personal link in your Yule Duel email.'));
+else load();
+</script>
+</body>
+</html>
