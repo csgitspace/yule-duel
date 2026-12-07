@@ -109,7 +109,7 @@ function rulesEmail(p, g, data) {
     ['📋', '<b>Every day you face 3 coworkers.</b> Pick 3 cards for each duel, 9 cards in all. Each card plays once a day.'],
     ['🔍', '<b>Scout first.</b> You can see how many Elves, Reindeer, and Snowmen each opponent holds.'],
     ['⚔️', '<b>Cards face off slot by slot.</b> The winner of each face-off takes the losing card. Same suit is a tie and nothing moves. Cards you win are yours to play the next day.'],
-    ['🛟', '<b>You can\'t be knocked out.</b> Nobody drops below ' + g.floor + ' cards: at ' + g.floor + ', you keep a losing card (the win still counts for your opponent).'],
+    ['🛟', '<b>You can\'t be knocked out.</b> If you end a day with fewer than ' + g.floor + ' cards, you draw new coworker cards from the pile until you\'re back to ' + g.floor + '.'],
     ['⏰', '<b>Lineups lock at ' + lockTime + '.</b> Any empty slots are filled at random, so you\'re never out of the game. Results come out right after; watch them whenever you like.'],
   ];
   if (data.santa || data.total % 2) rules.push(['🎅', '<b>Santa plays too.</b> With an odd number of players, someone faces Santa\'s random house hand each round. Beat a Santa card to win a copy; lose and Santa keeps yours.']);

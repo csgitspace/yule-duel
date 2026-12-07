@@ -72,6 +72,7 @@ const TEST_ACTIONS = {
       cards: loadCards(),
       matches: loadMatches().map(m => ({ day: m.day, round: m.round, id: m.id, a: m.a, b: m.b, la: m.la, lb: m.lb, res: m.res })),
       players: loadPlayers().map(p => ({ email: p.email, suit: p.suit, token: p.token, seen: p.seen, removed: p.removed, submitted: p.submitted })),
+      draws: loadDraws(),
       snapshots: SpreadsheetApp.getActive().getSheets().map(s => s.getName()).filter(n => /^Snapshot/.test(n)),
     };
   },

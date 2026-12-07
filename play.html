@@ -389,7 +389,9 @@ function replay(days,mark){
  steps.push(()=>{
   const gained=days.reduce((n,d)=>n+d.duels.reduce((m,x)=>m+x.slots.filter(s=>s.w==='me'&&s.moved).length,0),0);
   const lost=days.reduce((n,d)=>n+d.duels.reduce((m,x)=>m+x.slots.filter(s=>s.w==='them'&&s.moved).length,0),0);
+  const drawn=days.reduce((n,d)=>n+(d.drawn||0),0);
   stage(h('div',{class:'big'},'That’s a wrap! 🎄'),h('div',{},'+'+gained+' cards won, −'+lost+' cards lost'),
+   drawn?h('div',{},'🃏 You drew '+drawn+(drawn===1?' card':' cards')+' from the pile to get back to 9'):null,
    h('div',{class:'gold'},'You now hold '+S.me.count+' cards · Rank #'+S.me.rank),
    h('div',{style:'display:flex;gap:10px'},h('button',{onclick:()=>replay(rpDays,rpMark)},'↺ Replay'),h('button',{class:'main',onclick:finish},'See leaderboard')));
   return null;
@@ -440,10 +442,10 @@ function reveal(duel,i){
   (meWon?f.me:f.them).classList.add('win');(meWon?f.them:f.me).classList.add('lose');
   const why=(meWon?NAME[sm]:NAME[st])+' beats '+(meWon?NAME[st]||'':NAME[sm]||'');
   if(meWon){
-   f.res.replaceChildren(h('span',{class:'gold'},'WIN'),h('small',{},why),h('small',{},s.moved?(duel.opp===SANTA?'+1 copy from Santa':'Card taken!'):'They’re at 9, card stays'));
+   f.res.replaceChildren(h('span',{class:'gold'},'WIN'),h('small',{},why),h('small',{},duel.opp===SANTA?'+1 copy from Santa':'Card taken!'));
    if(s.moved)f.them.classList.add('toL');sfx.win();
   }else{
-   f.res.replaceChildren('LOSS',h('small',{},why),h('small',{},s.moved?'Card lost':'You’re at 9, card stays'));
+   f.res.replaceChildren('LOSS',h('small',{},why),h('small',{},duel.opp===SANTA?'Santa keeps it':'Card lost'));
    if(s.moved)f.me.classList.add('toR');sfx.lose();
   }
  },450);

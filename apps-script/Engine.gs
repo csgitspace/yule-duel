@@ -112,9 +112,10 @@ function matchRound(pool, history, today, rnd) {
 
 // Plays one day. matches: [{id, round, a, b, la, lb}] where la/lb are the submitted lineups
 // (arrays of copy IDs, possibly empty). Invalid or missing picks are filled at random from cards
-// the player hasn't used yet today. Matches resolve in round order, slot by slot, and the floor is
-// checked at every face-off: a player at the floor keeps a losing card, but the win still counts.
-// Mutates cards; returns {results: {matchId: {la, lb, slots, wa, wb}}}.
+// the player hasn't used yet today. Matches resolve in round order, slot by slot. santaFaces lists
+// the active players: Santa's hands and the draw pile use their faces, and they are the ones
+// topped back up to the floor after the duels.
+// Mutates cards; returns {results: {matchId: {la, lb, slots, wa, wb}}, draws: {email: [copy IDs]}}.
 function resolveDay(cards, matches, suitOf, floor, rnd, nextId, santaFaces) {
   const owned = {};
   cards.forEach(c => { if (c.o) (owned[c.o] = owned[c.o] || []).push(c); });
@@ -183,22 +184,36 @@ function resolveDay(cards, matches, suitOf, floor, rnd, nextId, santaFaces) {
           const c = { id: nextId(), f: fb, o: m.a };
           cards.push(c); byId[c.id] = c; owned[m.a].push(c);
           moved = c.id;
-        } else if (count(m.b) > floor) {
+        } else {
           give(byId[ib], m.b, m.a);
           moved = ib;
         }
       } else if (w === 'b') {
         r.wb++;
-        if (count(m.a) > floor) {
-          give(byId[ia], m.a, m.b === SANTA ? '' : m.b);
-          moved = ia;
-        }
+        give(byId[ia], m.a, m.b === SANTA ? '' : m.b);
+        moved = ia;
       }
       r.slots.push({ a: ia, b: ib, fa: fa, fb: fb, w: w, moved: moved });
     }
     results[m.id] = r;
   });
-  return { results: results };
+
+  // The winner always takes the card. Anyone left under the floor draws fresh copies from the
+  // pile back up to it: random coworkers, never their own face, ones they don't hold yet first.
+  const draws = {};
+  const pool = (santaFaces || Object.keys(suitOf)).filter(e => suitOf[e]);
+  pool.forEach(e => {
+    const faces = pool.filter(f => f !== e);
+    while (faces.length && count(e) < floor) {
+      const held = new Set((owned[e] || []).map(c => c.f));
+      let cand = faces.filter(f => !held.has(f));
+      if (!cand.length) cand = faces;
+      const c = { id: nextId(), f: pick(cand, rnd), o: e };
+      cards.push(c); byId[c.id] = c; (owned[e] = owned[e] || []).push(c);
+      (draws[e] = draws[e] || []).push(c.id);
+    }
+  });
+  return { results: results, draws: draws };
 }
 
 // Rank by cards held, then different staff members collected, then slot wins.

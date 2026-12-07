@@ -77,6 +77,7 @@ function runWeek(label, n, suitFor, seed, opts = {}) {
   check(viewer.ok && !viewer.me.playing && viewer.collection.length === 0, 'non-player sees state without a hand');
 
   const opponents = {};
+  let totalDraws = 0;
   const removeOn = opts.removeOn;
   let removed = null;
 
@@ -155,16 +156,29 @@ function runWeek(label, n, suitFor, seed, opts = {}) {
         check(s.w === expect, `slot ${s.fa} vs ${s.fb} gave ${s.w}`);
         if (m.b === SANTA && s.moved) { if (s.w === 'a') santaWin++; else santaLoss++; }
         if (s.w === 'tie') check(!s.moved, 'a tie moved a card');
+        else if (s.a && s.b) check(s.moved, 'the winner did not take the card');
       });
       const submittedA = m.la;
       if (submittedA.length === 3) check(JSON.stringify(submittedA) === JSON.stringify(m.res.la), `${m.a} lineup not honored`);
     });
+    // Draws from the pile: only players who ended under 9, back up to exactly 9, never their own face.
+    const draws = g.ctx.loadDraws().filter(d => d.day === day);
+    const drawn = draws.reduce((s, d) => s + d.ids.length, 0);
+    totalDraws += drawn;
     const ownedBefore = before.filter(c => c.o).length;
     const ownedAfter = after.filter(c => c.o).length;
-    check(ownedAfter === ownedBefore + santaWin - santaLoss, `card total ${ownedBefore} -> ${ownedAfter} with santa +${santaWin} -${santaLoss}`);
+    check(ownedAfter === ownedBefore + santaWin - santaLoss + drawn, `card total ${ownedBefore} -> ${ownedAfter} with santa +${santaWin} -${santaLoss}, drawn ${drawn}`);
+    draws.forEach(d => {
+      const mine = after.filter(c => c.o === d.email);
+      check(mine.length === 9, `${d.email} drew ${d.ids.length} but holds ${mine.length}`);
+      d.ids.forEach(id => {
+        const c = after.find(x => x.id === id);
+        check(c && c.o === d.email && c.f !== d.email && c.day === day, `bad drawn card ${id} for ${d.email}`);
+      });
+    });
     live.forEach(p => {
       const n2 = after.filter(c => c.o === p.email).length;
-      check(n2 >= 9, `${p.email} fell below the floor with ${n2}`);
+      check(n2 >= 9, `${p.email} ended the day with ${n2}`);
     });
     check(g.ss.getSheetByName('Snapshot D' + day), 'no snapshot saved');
 
@@ -203,7 +217,7 @@ function runWeek(label, n, suitFor, seed, opts = {}) {
   // Repeat opponents across the week
   const repeats = Object.values(opponents).reduce((s, list) => s + (list.filter(x => x !== SANTA).length - new Set(list.filter(x => x !== SANTA)).size), 0);
   const top = fin.leaderboard.top.slice(0, 3).map(r => `${r.email.slice(0, 3)} ${r.count}`).join(', ');
-  console.log(`  week done. repeat pairings: ${repeats}. top 3: ${top}. card total before rerun ${preRerun}`);
+  console.log(`  week done. repeat pairings: ${repeats}. pile draws: ${totalDraws}. top 3: ${top}. card total before rerun ${preRerun}`);
   return g;
 }
 

@@ -67,7 +67,7 @@ async function inBatches(list, size, fn) {
   const art = await get({ action: 'art', t: players[0].token, e: players.slice(0, 5).map(p => p.email).join(',') });
   check(art.ok && Object.keys(art.art).length === 5, 'art batch returned ' + Object.keys(art.art || {}).length);
 
-  let removed = null, watcher = null;
+  let removed = null, watcher = null, totalDrawn = 0;
   for (let day = 1; day <= 5; day++) {
     log(`Day ${day}: lineups open`);
     await test('clock', { minutes: 60 });
@@ -140,11 +140,18 @@ async function inBatches(list, size, fn) {
       });
     });
     const owned = list => list.filter(c => c.o).length;
-    check(owned(dump.cards) === owned(cardsBefore) + santaWin - santaLoss, `card total ${owned(cardsBefore)} -> ${owned(dump.cards)} (santa +${santaWin} -${santaLoss})`);
+    const draws = dump.draws.filter(d => d.day === day);
+    const drawn = draws.reduce((s, d) => s + d.ids.length, 0);
+    check(owned(dump.cards) === owned(cardsBefore) + santaWin - santaLoss + drawn, `card total ${owned(cardsBefore)} -> ${owned(dump.cards)} (santa +${santaWin} -${santaLoss}, drawn ${drawn})`);
+    draws.forEach(d => check(dump.cards.filter(c => c.o === d.email).length === 9, `${d.email} drew but doesn't hold exactly 9`));
     live.forEach(p => {
       const n = dump.cards.filter(c => c.o === p.email).length;
-      check(n >= 9, `${p.email} below floor: ${n}`);
+      check(n >= 9, `${p.email} ended the day with ${n}`);
     });
+    today.forEach(m => m.res && !m.res.void && m.res.slots.forEach(s => {
+      if (s.w !== 'tie' && s.a && s.b) check(s.moved, `${m.id}: winner did not take the card`);
+    }));
+    totalDrawn += drawn;
 
     watcher = live[1];
     const st = await get({ action: 'state', t: live[1].token });
@@ -164,7 +171,7 @@ async function inBatches(list, size, fn) {
   check(after.phase === 'final' && after.me.seen === 4, `after rerun: phase ${after.phase}, seen ${after.me.seen}`);
 
   const top = fin.leaderboard.top.slice(0, 3).map(r => `${r.email} ${r.count}`).join(', ');
-  log(`Done. Top 3: ${top}`);
+  log(`Done. Pile draws: ${totalDrawn}. Top 3: ${top}`);
   console.log(failures ? `\n${failures} check(s) FAILED` : '\nAll live checks passed.');
   process.exit(failures ? 1 : 0);
 })().catch(e => { console.error('ERROR', e.message); process.exit(1); });

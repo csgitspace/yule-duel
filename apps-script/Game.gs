@@ -162,6 +162,7 @@ function startGame(rnd) {
   const cards = dealHands(players.map(p => ({ email: p.email, suit: p.suit })), g.perSuit, rnd);
   saveCards(cards.map(c => ({ id: c.id, f: c.f, o: c.o, day: 0 })));
   saveMatches(newMatches(1, pairDay(players.map(p => p.email), {}, {}, rnd)));
+  writeRows('Draws', ['day', 'player', 'cards drawn'], []);
   const sh = tab('Players');
   loadPlayers().forEach(p => sh.getRange(p.row, COL.seen + 1).setValue(0));
   SpreadsheetApp.getActive().getSheets().filter(s => /^Snapshot D\d+$/.test(s.getName()))
@@ -222,6 +223,7 @@ function playDay(day, rerun, rnd) {
   cards.forEach(c => { if (before[c.id] !== c.o) c.day = day; });
   saveCards(cards);
   today.forEach(m => { m.res = out.results[m.id] || { void: true }; });
+  saveDraws(day, out.draws);
 
   if (!rerun && day < g.days) {
     const history = {}, santaCount = {};
@@ -240,6 +242,28 @@ function playDay(day, rerun, rnd) {
   } else {
     setConfig('current day', String(day + 1));
   }
+}
+
+// Draws tab: one row per player per day they drew from the pile. A rerun replaces that day's rows.
+function saveDraws(day, draws) {
+  const rows = loadDraws().filter(d => d.day !== day).map(d => [d.day, d.email, JSON.stringify(d.ids)]);
+  Object.keys(draws).forEach(e => rows.push([day, e, JSON.stringify(draws[e])]));
+  writeRows('Draws', ['day', 'player', 'cards drawn'], rows);
+}
+
+function loadDraws() {
+  const sh = SpreadsheetApp.getActive().getSheetByName('Draws');
+  if (!sh) return [];
+  return sh.getDataRange().getValues().slice(1).filter(r => r[1]).map(r => {
+    let ids = [];
+    try { ids = JSON.parse(r[2]); } catch (e) { /* leave empty */ }
+    return { day: Number(r[0]), email: String(r[1]), ids: ids };
+  });
+}
+
+function drawnBy(draws, email, day) {
+  const d = draws.find(x => x.day === day && x.email === email);
+  return d ? d.ids.length : 0;
 }
 
 function saveSnapshot(day, cards) {
@@ -402,7 +426,7 @@ function sendReminders(day) {
 function reminderData(g, active) {
   const cards = loadCards();
   const matches = loadMatches();
-  return { cards: cards, matches: matches, ranks: standings(active, cards, matches), total: active.length, url: gameUrl(), course: config()['course link'] };
+  return { cards: cards, matches: matches, draws: loadDraws(), ranks: standings(active, cards, matches), total: active.length, url: gameUrl(), course: config()['course link'] };
 }
 
 function reminderEmail(p, g, data) {
@@ -432,7 +456,9 @@ function reminderEmail(p, g, data) {
   const lines = [];
   if (duels) {
     const n = k => k + (k === 1 ? ' card' : ' cards');
-    lines.push('🏆 <b style="' + R + '">Yesterday:</b> won ' + duelsWon + ' of ' + duels + ' duels, +' + n(won) + ', −' + n(lost));
+    const drew = drawnBy(data.draws, p.email, day - 1);
+    lines.push('🏆 <b style="' + R + '">Yesterday:</b> won ' + duelsWon + ' of ' + duels + ' duels, +' + n(won) + ', −' + n(lost) +
+      (drew ? ', drew ' + n(drew) + ' from the pile' : ''));
   }
   if (me) lines.push('🃏 <b style="' + R + '">Your collection:</b> ' + me.count + ' cards · rank #' + me.rank + ' of ' + data.total);
   lines.push(picks >= slots && slots
@@ -526,6 +552,7 @@ function apiState(p) {
   }
 
   out.results = [];
+  const draws = loadDraws();
   for (let d = 1; d < Math.min(g.day, g.days + 1); d++) {
     const duels = matches.filter(m => m.day === d && m.res && !m.res.void && (m.a === email || m.b === email))
       .sort((x, y) => x.round - y.round).map(m => {
@@ -540,7 +567,7 @@ function apiState(p) {
           })),
         };
       });
-    if (duels.length) out.results.push({ day: d, duels: duels });
+    if (duels.length) out.results.push({ day: d, duels: duels, drawn: drawnBy(draws, email, d) });
   }
   return json(out);
 }
