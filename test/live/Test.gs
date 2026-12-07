@@ -42,6 +42,7 @@ const TEST_ACTIONS = {
         (i + 1).toString(16).padStart(32, '0'), '', new Date(), '', 0, '']);
     }
     rows.push(['viewer@royhart.org', 'Viewer Only', '', '', 'f'.repeat(32), '', '', '', 0, '']);
+    rows.forEach(r => { while (r.length < TABS.Players.length) r.push(''); }); // match the header width
     tab('Players').getRange('E:E').setNumberFormat('@'); // before writing, or Sheets turns tokens into numbers
     writeRows('Players', TABS.Players, rows);
     writeRows('Cards', CARD_HEAD, []);
