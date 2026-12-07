@@ -79,7 +79,11 @@ header .stats{font-size:14px;color:var(--g)}
 @keyframes snow{to{background-position:0 160px}}
 #rp .bar{display:flex;gap:8px;justify-content:space-between;padding:12px;position:relative}
 #rp .bar button{border-color:#fff6;color:#fff;background:transparent;padding:7px 14px}
-#rp .stage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:10px 14px 30px;position:relative;text-align:center}
+#rp .go{display:flex;justify-content:center;padding:0 14px 30px;position:relative;min-height:80px}
+#rp .go button{font-size:18px;padding:13px 34px;min-width:230px;border-color:var(--gold);box-shadow:0 0 22px #f6d36b55;animation:nudge 1.6s ease-in-out infinite}
+#rp .go button[hidden]{display:none}
+@keyframes nudge{50%{transform:scale(1.05)}}
+#rp .stage{cursor:pointer;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:10px 14px 30px;position:relative;text-align:center}
 #rp .big{font-size:34px;font-weight:900;letter-spacing:.02em}
 #rp .gold{color:var(--gold)}
 .vs{display:flex;align-items:center;gap:18px}
@@ -121,8 +125,9 @@ header .stats{font-size:14px;color:var(--g)}
   <button id="save" class="main">Save lineup</button>
 </div>
 <div id="rp" hidden>
-  <div class="bar"><button id="rpSound"></button><span><button id="rpNext">Next ▸</button> <button id="rpSkip">Skip</button></span></div>
+  <div class="bar"><button id="rpSound"></button><button id="rpSkip">Skip</button></div>
   <div class="stage" id="stage"></div>
+  <div class="go"><button id="rpGo" class="main" hidden></button></div>
 </div>
 <script>
 // ?test=1 plays the "Yule Duel TEST" copy, which holds only fake players.
@@ -366,12 +371,12 @@ function replay(days,mark){
  steps=[];
  days.forEach(d=>{
   steps.push(()=>{stage(h('div',{class:'eye',style:'color:var(--gold)'},'Results are in'),h('div',{class:'big'},'Day '+d.day),
-   h('div',{},d.duels.length+' duels'),h('button',{class:'main',onclick:next},'▶ Play'));return Infinity});
+   h('div',{},d.duels.length+' duels'));return '▶ Play'});
   d.duels.forEach((duel,k)=>{
    steps.push(()=>splash(duel,k,d.duels.length));
    steps.push(()=>board(duel));
    duel.slots.forEach((s,i)=>steps.push(()=>reveal(duel,i)));
-   steps.push(()=>summary(duel));
+   steps.push(()=>summary(duel,d===days[days.length-1]&&k===d.duels.length-1?'Finish ▸':k<d.duels.length-1?'Next duel ▸':'Next day ▸'));
   });
  });
  steps.push(()=>{
@@ -380,12 +385,21 @@ function replay(days,mark){
   stage(h('div',{class:'big'},'That’s a wrap! 🎄'),h('div',{},'+'+gained+' cards won, −'+lost+' cards lost'),
    h('div',{class:'gold'},'You now hold '+S.me.count+' cards · Rank #'+S.me.rank),
    h('div',{style:'display:flex;gap:10px'},h('button',{onclick:()=>replay(rpDays,rpMark)},'↺ Replay'),h('button',{class:'main',onclick:finish},'See leaderboard')));
-  return Infinity;
+  return null;
  });
  si=0;$('rp').hidden=false;document.body.style.overflow='hidden';next();
 }
-function next(){clearTimeout(rpTimer);if(si>=steps.length)return finish();const wait=steps[si++]();$('rpNext').hidden=wait===Infinity;if(wait!==Infinity)rpTimer=setTimeout(next,wait)}
-$('rpNext').onclick=next;$('rpSkip').onclick=finish;
+// A step returns a delay in ms (plays on by itself), a button label (waits for a tap),
+// or null (waits; the step shows its own buttons).
+function next(){
+ clearTimeout(rpTimer);if(si>=steps.length)return finish();
+ const r=steps[si++](),go=$('rpGo');
+ go.hidden=typeof r!=='string';
+ if(typeof r==='string')go.textContent=r;
+ else if(typeof r==='number')rpTimer=setTimeout(next,r);
+}
+$('rpGo').onclick=next;$('rpSkip').onclick=finish;
+$('stage').onclick=e=>{if(!$('rpGo').hidden&&!e.target.closest('button'))next()};
 function finish(){
  clearTimeout(rpTimer);$('rp').hidden=true;document.body.style.overflow='';
  if(rpMark){const day=Math.max(...rpDays.map(d=>d.day));S.me.seen=day;post({action:'seen',day}).catch(()=>{});rpMark=false}
@@ -407,7 +421,7 @@ function board(duel){
   row.el=h('div',{class:'face'},row.me,row.res,row.them);return row;
  });
  stage(h('div',{class:'vs',style:'gap:10px'},h('b',{},'You'),h('span',{class:'gold'},'vs'),h('b',{},nick(duel.opp))),h('div',{class:'board'},faces.map(f=>f.el)));
- return 700;
+ return 'Reveal card 1';
 }
 function reveal(duel,i){
  const s=duel.slots[i],f=faces[i];
@@ -426,14 +440,14 @@ function reveal(duel,i){
    if(s.moved)f.me.classList.add('toR');sfx.lose();
   }
  },450);
- return 1500;
+ return i<duel.slots.length-1?'Reveal card '+(i+2):'See duel result';
 }
-function summary(duel){
+function summary(duel,label){
  const t=duel.won>duel.lost?'You win the duel!':duel.won<duel.lost?nick(duel.opp)+' wins the duel':'It’s a draw';
  if(duel.won>duel.lost)sfx.jingle();
  stage(h('div',{class:'score'},duel.won+' – '+duel.lost),h('div',{class:'big',style:'font-size:24px'},t),
   h('div',{class:'vs'},card(S.me.email,'s'),h('span',{class:'gold'},'vs'),card(duel.opp,'s')));
- return 2200;
+ return label;
 }
 
 if(!token)$('app').replaceChildren(h('div',{class:'box err'},'Open this page from the personal link in your Yule Duel email.'));
