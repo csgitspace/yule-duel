@@ -20,4 +20,4 @@ Staff names, emails, photos, and tokens live only in the Sheet and a restricted 
 
 Only staff who submit a card are in the game. Resubmitting before the deadline replaces the card.
 
-After editing `Code.gs`, use **Deploy > Manage deployments > Edit > New version** so the `/exec` URL stays the same.
+After editing `Code.gs`, redeploy to the same deployment so the `/exec` URL stays the same: `clasp push` then `clasp create-deployment -i <deployment ID>` (or **Deploy > Manage deployments > Edit > New version**). `.clasp.json` is gitignored.
