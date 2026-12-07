@@ -21,6 +21,8 @@ const CONFIG_DEFAULTS = [
   ['builder url', ''],
   ['course link', ''],
   ['card folder id', ''],
+  ['staff sheet id', ''],
+  ['import exclude', ''], // comma-separated emails of shared/service accounts
 ];
 
 // ---------- Sheet menu ----------
@@ -28,7 +30,8 @@ const CONFIG_DEFAULTS = [
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Yule Duel')
     .addItem('1. Set up sheet', 'setup')
-    .addItem('2. Create tokens', 'createTokens')
+    .addItem('2. Import staff from directory', 'importStaff')
+    .addItem('   Create tokens for manual rows', 'createTokens')
     .addItem('3. Send test invite to me', 'sendTestInvite')
     .addItem('4. Send invites (not yet invited)', 'sendInvites')
     .addToUi();
@@ -55,6 +58,40 @@ function setup() {
     setConfig('card folder id', folder.getId());
   }
   SpreadsheetApp.getUi().alert('Setup done. Add staff to Players (email and name), fill in "builder url" and "course link" in Config, then run Create tokens.');
+}
+
+// Adds staff from the nightly-synced directory who aren't in Players yet, each with a token.
+// Safe to re-run: existing rows are never changed.
+function importStaff() {
+  const ui = SpreadsheetApp.getUi();
+  const cfg = config();
+  if (!cfg['staff sheet id']) { ui.alert('Fill in "staff sheet id" on the Config tab first.'); return; }
+
+  const src = SpreadsheetApp.openById(cfg['staff sheet id']).getSheetByName('Staff');
+  if (!src) { ui.alert('The directory has no "Staff" tab.'); return; }
+  const rows = src.getDataRange().getValues();
+  const head = rows[0].map(h => String(h).trim().toLowerCase());
+  const iEmail = head.indexOf('email'), iFull = head.indexOf('full name');
+  const iFirst = head.indexOf('first name'), iLast = head.indexOf('last name');
+  if (iEmail < 0) { ui.alert('The directory Staff tab has no "Email" column.'); return; }
+
+  const exclude = new Set(String(cfg['import exclude'] || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
+  const sh = playersSheet();
+  const have = new Set(sh.getDataRange().getValues().slice(1).map(r => String(r[COL.email]).trim().toLowerCase()));
+
+  const add = [];
+  let skipped = 0;
+  rows.slice(1).forEach(r => {
+    const email = String(r[iEmail] || '').trim().toLowerCase();
+    if (exclude.has(email)) { skipped++; return; }
+    if (!/^[^@\s]+@royhart\.org$/.test(email) || have.has(email)) return;
+    const name = String(iFull >= 0 ? r[iFull] : '').trim() ||
+      [iFirst >= 0 ? r[iFirst] : '', iLast >= 0 ? r[iLast] : ''].join(' ').trim() || email;
+    add.push([email, name, '', '', Utilities.getUuid().replace(/-/g, ''), '', '', '']);
+    have.add(email);
+  });
+  if (add.length) sh.getRange(sh.getLastRow() + 1, 1, add.length, add[0].length).setValues(add);
+  ui.alert(add.length + ' staff added with tokens. ' + skipped + ' excluded account(s) skipped.');
 }
 
 function createTokens() {
