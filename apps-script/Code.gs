@@ -286,8 +286,16 @@ function inviteHtml(first, link, deadline, course) {
     '<p style="' + p + '">You\'ll collect cards featuring your coworkers and battle to build the biggest collection. Playing takes under 5 minutes a day: set your lineup before 10:00 AM, then watch your duels whenever you like. By submitting a card, you\'re OK with other staff players seeing and collecting it. Your card shows your nickname and your email address.</p>' +
     '<p style="' + p + '">Rules coming soon.</p>' +
     '<p style="' + p + '">Merry Christmas,<br>Chris</p></td></tr>' +
-    '<tr><td style="background:#f3f7f4;padding:16px 24px;font-size:13px;line-height:1.5;color:#636263;font-style:italic;">' +
-    'Want to learn how to build apps like these for your classroom? <a href="' + esc(course) + '" style="color:' + GREEN + ';font-weight:bold;">Sign up for the course I made.</a></td></tr>' +
+    '<tr><td style="padding:6px 24px 24px;">' +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef6f1;border:2px solid ' + GREEN + ';border-radius:12px;">' +
+    '<tr><td align="center" style="padding:18px 20px;">' +
+    '<div style="font-size:12px;letter-spacing:3px;text-transform:uppercase;color:' + GREEN + ';font-weight:bold;">💡 For your classroom</div>' +
+    '<div style="font-size:15px;line-height:1.5;color:#2b2b2b;margin:8px 0 4px;">Want to learn how to build apps like these for your classroom? Sign up for the</div>' +
+    '<div style="font-size:19px;line-height:1.35;font-weight:bold;color:' + RED + ';margin:0 0 6px;">“Creating Your Own Digital Classroom Tools”</div>' +
+    '<div style="font-size:15px;line-height:1.5;color:#2b2b2b;margin:0 0 14px;">course: 15-minute lessons giving you the tools to build your own custom classroom apps.</div>' +
+    '<table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="background:' + RED + ';border-radius:99px;">' +
+    '<a href="' + esc(course) + '" style="display:inline-block;padding:10px 24px;font-size:15px;font-weight:bold;color:#ffffff;text-decoration:none;">Sign up for the course</a></td></tr></table>' +
+    '</td></tr></table></td></tr>' +
     '<tr><td>' + stripe + '</td></tr>' +
     '</table>' +
     '<div style="font-size:18px;line-height:28px;color:#cfe3d8;letter-spacing:10px;padding-top:10px;">❄ ✦ ❄ ✦ ❄</div>' +
@@ -301,7 +309,7 @@ function inviteText(first, link, deadline, course) {
     'Build your card: ' + link + '\nDeadline: ' + deadline + '\nGame week: December 14-18\nTime: under 5 minutes a day\n\n' +
     "You'll collect cards featuring your coworkers and battle to build the biggest collection. Playing takes under 5 minutes a day: set your lineup before 10:00 AM, then watch your duels whenever you like. By submitting a card, you're OK with other staff players seeing and collecting it. Your card shows your nickname and your email address.\n\n" +
     'Rules coming soon.\n\nMerry Christmas,\nChris\n\n' +
-    'Want to learn how to build apps like these for your classroom? Sign up for the course I made: ' + course;
+    'Want to learn how to build apps like these for your classroom? Sign up for the "Creating Your Own Digital Classroom Tools" course: 15-minute lessons giving you the tools to build your own custom classroom apps.\n' + course;
 }
 
 // ---------- Helpers ----------
