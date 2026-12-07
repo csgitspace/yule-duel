@@ -272,9 +272,10 @@ function inviteHtml(first, link, deadline, course) {
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#fdf6e3;border:2px dashed ' + RED + ';border-radius:12px;">' +
     '<tr><td style="padding:14px 18px;font-size:16px;line-height:1.7;color:#2b2b2b;">' +
     '🔔 <b style="color:' + RED + ';">Deadline:</b> ' + esc(deadline) + '<br>' +
-    '⭐ <b style="color:' + RED + ';">Game week:</b> December 14–18</td></tr></table></td></tr>' +
+    '⭐ <b style="color:' + RED + ';">Game week:</b> December 14–18<br>' +
+    '⏱️ <b style="color:' + RED + ';">Time:</b> under 5 minutes a day</td></tr></table></td></tr>' +
     '<tr><td style="padding:0 24px 8px;">' +
-    '<p style="' + p + '">You\'ll collect cards featuring your coworkers and battle to build the biggest collection. By submitting a card, you\'re OK with other staff players seeing and collecting it. Your card shows your nickname and your email address.</p>' +
+    '<p style="' + p + '">You\'ll collect cards featuring your coworkers and battle to build the biggest collection. Playing takes under 5 minutes a day: set your lineup before 10:00 AM, then watch your duels whenever you like. By submitting a card, you\'re OK with other staff players seeing and collecting it. Your card shows your nickname and your email address.</p>' +
     '<p style="' + p + '">Rules coming soon.</p>' +
     '<p style="' + p + '">Merry Christmas,<br>Chris</p></td></tr>' +
     '<tr><td style="background:#f3f7f4;padding:16px 24px;font-size:13px;line-height:1.5;color:#636263;font-style:italic;">' +
@@ -289,8 +290,8 @@ function inviteText(first, link, deadline, course) {
   return 'Hi ' + first + ',\n\n' +
     "We're playing a Christmas staff game: Roy-Hart Yule Duel!\n\n" +
     'Want to play? Build your player card now. Pick Elf, Reindeer, or Snowman, snap your face into the costume, and add a nickname.\n\n' +
-    'Build your card: ' + link + '\nDeadline: ' + deadline + '\nGame week: December 14-18\n\n' +
-    "You'll collect cards featuring your coworkers and battle to build the biggest collection. By submitting a card, you're OK with other staff players seeing and collecting it. Your card shows your nickname and your email address.\n\n" +
+    'Build your card: ' + link + '\nDeadline: ' + deadline + '\nGame week: December 14-18\nTime: under 5 minutes a day\n\n' +
+    "You'll collect cards featuring your coworkers and battle to build the biggest collection. Playing takes under 5 minutes a day: set your lineup before 10:00 AM, then watch your duels whenever you like. By submitting a card, you're OK with other staff players seeing and collecting it. Your card shows your nickname and your email address.\n\n" +
     'Rules coming soon.\n\nMerry Christmas,\nChris\n\n' +
     'Want to learn how to build apps like these for your classroom? Sign up for the course I made: ' + course;
 }
