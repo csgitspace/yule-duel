@@ -22,9 +22,14 @@ input[type=range]{width:100%;accent-color:#63419A}
 #who:empty{display:none}
 .ok{display:flex;gap:10px;align-items:flex-start;font-size:14px;color:#636263;margin:0 0 14px}
 .ok input{accent-color:#63419A;width:18px;height:18px;margin:1px 0 0;flex:none}
+#phone{background:#F3F0F8;border-radius:10px;padding:14px;text-align:center;font-size:14px;color:#636263;margin:-6px 0 18px}
+#phone[hidden]{display:none}
+#qr svg{width:180px;height:180px;display:block;margin:0 auto 8px;background:#fff;border-radius:8px}
+@media (pointer:coarse){#phoneBtn{display:none}}
 #msg{font-size:14px;color:#636263;min-height:20px}
 #msg.err{color:#b3261e}
 </style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 </head>
 <body>
 <header><div class="eye">Staff Christmas Game</div><h1>Roy-Hart Yule Duel</h1><div>Build your card</div></header>
@@ -41,6 +46,11 @@ input[type=range]{width:100%;accent-color:#63419A}
     <button id="cam" class="main">Start camera</button>
     <button id="snap" disabled>Snap</button>
     <label class="btn">Upload photo<input id="file" type="file" accept="image/*" hidden></label>
+    <button id="phoneBtn">Use my phone</button>
+  </div>
+  <div id="phone" hidden>
+    <div id="qr"></div>
+    <b style="color:#4A2F78">No webcam? Scan with your phone's camera</b><br>to build and submit your card there. This code holds your personal link, so don't share it.
   </div>
   <div class="eye">3. Zoom, then drag the card to move</div>
   <input id="zoom" type="range" min="1" max="3" step="0.01" value="1" aria-label="Zoom">
@@ -139,7 +149,14 @@ $('cam').onclick=async()=>{
  try{stopCam();stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:false});
   video=document.createElement('video');video.muted=true;video.playsInline=true;video.srcObject=stream;await video.play();
   photo=null;mirror=true;reset();$('snap').disabled=false;refresh();say('Line up your face, then Snap.');
- }catch(err){say('Camera unavailable. Allow camera access or upload a photo.',true)}};
+ }catch(err){say('Camera unavailable. Allow camera access, upload a photo, or use your phone.',true);
+  if(matchMedia('(pointer:fine)').matches)showQR()}};
+function showQR(){
+ if(typeof qrcode!=='function'){say('Could not load the QR code. Open your invite email on your phone instead.',true);return}
+ if(!$('qr').firstChild){const q=qrcode(0,'M');q.addData(location.href);q.make();$('qr').innerHTML=q.createSvgTag({cellSize:5,margin:2,scalable:true})}
+ $('phone').hidden=false;
+}
+$('phoneBtn').onclick=()=>$('phone').hidden?showQR():$('phone').hidden=true;
 $('snap').onclick=()=>{if(!video||!video.videoWidth)return;
  const t=document.createElement('canvas');t.width=video.videoWidth;t.height=video.videoHeight;t.getContext('2d').drawImage(video,0,0);
  photo=t;stopCam();$('snap').disabled=true;$('cam').textContent='Retake';refresh();say('Looking festive. Zoom or drag to adjust.')};
@@ -187,7 +204,7 @@ async function init(){
   if(d.nickname)$('nick').value=d.nickname;
   if(SUITS[d.suit])pickSuit(d.suit);
   refresh();
- }catch(err){say(err.message||'Could not load your invite. Try the link again.',true)}
+ }catch(err){say(err instanceof TypeError||!err.message?'Could not load your invite. Check your connection and try the link again.':err.message,true)}
 }
 init();
 </script>
