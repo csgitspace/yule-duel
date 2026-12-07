@@ -51,6 +51,7 @@ function onOpen() {
 
 function setup() {
   const ss = SpreadsheetApp.getActive();
+  ss.setSpreadsheetTimeZone(TZ);
   Object.keys(TABS).forEach(name => {
     const sh = ss.getSheetByName(name) || ss.insertSheet(name);
     if (sh.getLastRow() === 0) {
@@ -368,9 +369,10 @@ function setConfig(key, value) {
   const sh = SpreadsheetApp.getActive().getSheetByName('Config');
   const rows = sh.getDataRange().getValues();
   for (let i = 1; i < rows.length; i++) {
-    if (rows[i][0] === key) { sh.getRange(i + 1, 2).setValue(value); return; }
+    if (rows[i][0] === key) { sh.getRange(i + 1, 2).setNumberFormat('@').setValue(String(value)); return; }
   }
-  sh.appendRow([key, value]);
+  sh.appendRow([key, String(value)]);
+  sh.getRange(sh.getLastRow(), 2).setNumberFormat('@').setValue(String(value));
 }
 
 function deadlineDate() {

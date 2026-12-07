@@ -59,6 +59,8 @@ function load(opts = {}) {
     insertSheet: n => { const s = new Sheet(n); sheets.set(n, s); return s; },
     getSheets: () => [...sheets.values()],
     deleteSheet: s => sheets.delete(s.name),
+    getSpreadsheetTimeZone: () => 'America/New_York',
+    setSpreadsheetTimeZone() {},
   };
   const log = { mail: [], alerts: [] };
   const ui = {

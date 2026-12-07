@@ -35,3 +35,7 @@ Only staff who submit a card are in the game. Resubmitting before the deadline r
 Config: `start date` is Day 1 (each later day locks 24 hours after the one before), plus `days`, `lock time`, `floor`, and `hand per suit`.
 
 After editing `Code.gs`, redeploy to the same deployment so the `/exec` URL stays the same: `clasp push` then `clasp create-deployment -i <deployment ID>` (or **Deploy > Manage deployments > Edit > New version**). `.clasp.json` is gitignored.
+
+## Live test copy
+
+`test/live.js` plays a full week against a separate "Yule Duel TEST" Sheet and deployment with fake players, through the real Google APIs. `test/live/build.sh <folder>` builds that project: the real backend plus `test/live/Test.gs`, which adds seed and clock controls behind a test key. Never push `Test.gs` to the real game.

@@ -27,10 +27,12 @@ function writeRows(name, head, rows) {
 
 function gameConfig() {
   const c = config();
-  // Sheets may turn typed values into dates; accept either form.
-  let lock = c['lock time'] instanceof Date ? Utilities.formatDate(c['lock time'], TZ, 'HH:mm') : String(c['lock time'] || '10:00');
+  // Sheets may turn typed values into dates. Those come back as instants in the Sheet's own
+  // time zone, so read them back in that zone to recover what was typed.
+  const sheetTz = SpreadsheetApp.getActive().getSpreadsheetTimeZone();
+  let lock = c['lock time'] instanceof Date ? Utilities.formatDate(c['lock time'], sheetTz, 'HH:mm') : String(c['lock time'] || '10:00');
   if (lock.length === 4) lock = '0' + lock;
-  const start = c['start date'] instanceof Date ? Utilities.formatDate(c['start date'], TZ, 'yyyy-MM-dd') : String(c['start date'] || '2026-12-14');
+  const start = c['start date'] instanceof Date ? Utilities.formatDate(c['start date'], sheetTz, 'yyyy-MM-dd') : String(c['start date'] || '2026-12-14');
   return {
     day: Number(c['current day']) || 0,
     days: Number(c['days']) || 5,
@@ -107,6 +109,7 @@ function newMatches(day, pairs) {
 }
 
 function ensureGameColumns() {
+  SpreadsheetApp.getActive().setSpreadsheetTimeZone(TZ);
   const sh = tab('Players');
   sh.getRange(1, COL.seen + 1, 1, 2).setValues([['seen day', 'status']]);
   const cfg = tab('Config');
